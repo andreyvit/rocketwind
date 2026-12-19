@@ -2,6 +2,18 @@ package cli
 
 import "github.com/andreyvit/rocketwind"
 
+func (options runOptions) stylesheetLoader(files rocketwind.Filesystem) rocketwind.StylesheetLoader {
+	if len(options.stylesheets) == 0 {
+		return files.LoadStylesheet
+	}
+	return func(id, base string) (rocketwind.Stylesheet, error) {
+		if sheet, ok := options.stylesheets[id]; ok {
+			return sheet, nil
+		}
+		return files.LoadStylesheet(id, base)
+	}
+}
+
 func (options Options) moduleLoader(files rocketwind.Filesystem, dependency func(string)) rocketwind.ModuleLoader {
 	if options.ResolveModule == nil {
 		return files.LoadModule

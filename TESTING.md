@@ -35,6 +35,26 @@ JavaScript execution. Their names and reasons are checked in
 standard plugins have Go counterparts, so using JavaScript in an upstream test
 is not by itself a reason to omit the behavior.
 
+### Bundled CSS and source fixtures
+
+The default `@import "tailwindcss"` uses the published `index.css`. Its font
+stacks have different quotes and line breaks from the individual theme and
+preflight imports. To verify the embedded stylesheet, run these commands
+from the repository root with npm installed.
+
+```sh
+mkdir -p .cache
+archive=$(npm pack --silent --ignore-scripts tailwindcss@4.3.4 --pack-destination .cache)
+tar -xOf ".cache/$archive" package/index.css | cmp - data/index.css
+```
+
+The [capture script](scripts/capture-cli-integration.mjs) uses the source
+checkout's CSS. The CLI replay supplies that entry point internally and
+keeps the original recorded assertions. Separate tests check the distributed
+CSS and both individual imports.
+
+### Browser optimization
+
 Both readable and compact browser output pass **2,310 independent comparisons**
 against the exact optimizer used by Tailwind. These include the compiler CSS
 corpus and **306 extra browser inputs**. The comparison normalizes equivalent
