@@ -339,9 +339,6 @@ func (api *PluginAPI) AddUtilities(nodes []*Node) error {
 		}
 	}
 	c := api.compiler
-	if c.customReferences == nil {
-		c.customReferences = map[string]bool{}
-	}
 	for _, name := range order {
 		nodes := definitions[name]
 		if c.config.Prefix != "" {
@@ -353,8 +350,7 @@ func (api *PluginAPI) AddUtilities(nodes []*Node) error {
 		}
 		api.AddUtility(name, nodes)
 		groups := c.customGroups[name]
-		groups[len(groups)-1].deferred = true
-		c.customReferences[name] = true
+		groups[len(groups)-1].fromAddUtilities = true
 	}
 	return nil
 }

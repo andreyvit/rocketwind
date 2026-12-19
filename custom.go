@@ -243,8 +243,8 @@ func (b *buildContext) resolveCustomValue(value customValue, args []*valueNode) 
 // Resolve each definition once. The combined view is used for parsing and
 // @apply dependency discovery; groups preserve separate plugin registrations.
 type staticUtilityGroup struct {
-	nodes    []*Node
-	deferred bool // addUtilities validates only classes that are used.
+	nodes            []*Node
+	fromAddUtilities bool // Only these groups defer validation and rewrite class references.
 }
 
 func (c *Compiler) transformStaticUtility(name string, transform func([]*Node) ([]*Node, error), applies bool) error {
@@ -261,7 +261,7 @@ func (c *Compiler) transformStaticUtility(name string, transform func([]*Node) (
 	for i, group := range groups {
 		nodes, err := transform(group.nodes)
 		if err != nil {
-			if !group.deferred {
+			if !group.fromAddUtilities {
 				return err
 			}
 			// Invalid plugin variants reject this definition. An invalid
