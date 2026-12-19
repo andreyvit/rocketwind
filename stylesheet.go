@@ -3,6 +3,7 @@ package rocketwind
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 )
 
@@ -130,12 +131,7 @@ func Compile(input string, config Config) (*Compiler, error) {
 							if d.Value != "initial" {
 								return nil, fmt.Errorf("Invalid theme value `%s` for namespace `%s`", d.Value, d.Name)
 							}
-							prefix := strings.TrimSuffix(d.Name, "*")
-							for key := range c.config.Theme {
-								if strings.HasPrefix(key, prefix) && !ignoredThemeKey(key, strings.TrimSuffix(prefix, "-")) {
-									delete(c.config.Theme, key)
-								}
-							}
+							c.resetTheme(d.Name)
 							continue
 						}
 						_, defined := c.config.Theme[d.Name]
@@ -143,7 +139,7 @@ func Compile(input string, config Config) (*Compiler, error) {
 							continue
 						}
 						if d.Value == "initial" {
-							delete(c.config.Theme, d.Name)
+							c.resetTheme(d.Name)
 							continue
 						}
 						c.config.Theme[d.Name] = d.Value
@@ -260,11 +256,7 @@ func Compile(input string, config Config) (*Compiler, error) {
 	}
 	b := buildContext{compiler: c, used: map[string]bool{}}
 	for _, key := range c.themeOrder {
-		stored, present := c.config.Theme[key]
-		if !present {
-			continue
-		}
-		value := parseValue(stored)
+		value := parseValue(c.config.Theme[key])
 		if !b.evaluateFunctions(value, false, 0) {
 			return nil, b.err
 		}
@@ -280,6 +272,29 @@ func Compile(input string, config Config) (*Compiler, error) {
 	}
 	c.prepareBreakpoints()
 	return c, nil
+}
+
+// A key reintroduced after a reset takes a new position in declaration order.
+// Replacing a value without resetting it keeps the original position.
+func (c *Compiler) resetTheme(name string) {
+	remove := func(key string) {
+		delete(c.config.Theme, key)
+		delete(c.themeFlags, key)
+		delete(c.themeSources, key)
+	}
+	if namespace, wildcard := strings.CutSuffix(name, "-*"); wildcard {
+		for key := range c.config.Theme {
+			if strings.HasPrefix(key, namespace+"-") && !ignoredThemeKey(key, namespace) {
+				remove(key)
+			}
+		}
+	} else {
+		remove(name)
+	}
+	c.themeOrder = slices.DeleteFunc(c.themeOrder, func(key string) bool {
+		_, present := c.config.Theme[key]
+		return !present
+	})
 }
 
 func annotateTheme(nodes []*Node, flags string, only bool) error {

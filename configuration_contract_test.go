@@ -141,3 +141,38 @@ func TestThemeFunctionCycle(t *testing.T) {
 		t.Fatalf("cycle: %v", err)
 	}
 }
+
+func TestThemeOrderAfterReset(t *testing.T) {
+	c, err := Compile(`
+		@theme static {
+			--font-sans: old;
+			--font-weight-bold: 600;
+			--color-black: black;
+			--spacing: 1rem;
+			--font-serif: old;
+		}
+		@theme static {
+			--font-*: initial;
+			--color-black: initial;
+			--font-serif: serif;
+			--font-sans: sans-serif;
+			--color-black: #111;
+			--font-weight-bold: 700;
+		}
+	`, Config{From: "app.css"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build(nil)
+	want := `:root, :host {
+  --font-weight-bold: 700;
+  --spacing: 1rem;
+  --font-serif: serif;
+  --font-sans: sans-serif;
+  --color-black: #111;
+}
+`
+	if err != nil || css != want {
+		t.Fatalf("%v\ngot %q, want %q", err, css, want)
+	}
+}
