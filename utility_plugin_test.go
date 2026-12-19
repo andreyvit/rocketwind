@@ -194,3 +194,22 @@ func TestTemplateNamedFractionMatcher(t *testing.T) {
 		t.Fatalf("%s %v", css, err)
 	}
 }
+
+func TestPluginAndStylesheetShareUtilityName(t *testing.T) {
+	c, err := Compile(`
+		@utility badge {
+			:not( :where(code) ) { color: red; }
+		}
+		@plugin "labels";
+		@tailwind utilities;
+	`, Config{Plugins: map[string]Plugin{"labels": func(api *PluginAPI) error {
+		return api.AddUtilities([]*Node{{Kind: "rule", Name: ".badge", Nodes: declarations("display", "block")}})
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"badge"})
+	if err != nil || !strings.Contains(css, ":not( :where(code) ) {") || !strings.Contains(css, "display: block;") {
+		t.Fatalf("%v\n%s", err, css)
+	}
+}
