@@ -41,7 +41,7 @@ type candidateGroupResult struct {
 	Changed bool   `json:"changed"`
 }
 
-func canonicalizeCommand(ctx context.Context, args []string, options Options) int {
+func canonicalizeCommand(ctx context.Context, args []string, options runOptions) int {
 	f, err := parseCanonicalizeFlags(args)
 	if err != nil {
 		fmt.Fprintln(options.Stderr, err)
@@ -86,7 +86,7 @@ func terminalFile(value any) bool {
 	return terminalDescriptor(f.Fd())
 }
 
-func runCanonicalize(ctx context.Context, f canonicalizeFlags, options Options) error {
+func runCanonicalize(ctx context.Context, f canonicalizeFlags, options runOptions) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -124,7 +124,7 @@ func runCanonicalize(ctx context.Context, f canonicalizeFlags, options Options) 
 		base = filepath.Dir(file)
 	}
 	fs := rocketwind.Filesystem{Root: base, Modules: options.Modules}
-	c, err := rocketwind.Compile(input, rocketwind.Config{Base: base, LoadStylesheet: fs.LoadStylesheet, LoadModule: options.moduleLoader(fs, func(string) {})})
+	c, err := rocketwind.Compile(input, rocketwind.Config{Base: base, LoadStylesheet: options.stylesheetLoader(fs), LoadModule: options.moduleLoader(fs, func(string) {})})
 	if err != nil {
 		return err
 	}

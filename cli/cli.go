@@ -30,6 +30,11 @@ type Options struct {
 	ResolveModule func(id, base, kind string, dependency func(string)) (*rocketwind.Module, error)
 }
 
+type runOptions struct {
+	Options
+	stylesheets map[string]rocketwind.Stylesheet
+}
+
 type flags struct {
 	input, output, cwd, config, watch string
 	sourceMap                         string
@@ -73,6 +78,10 @@ JavaScript plugins and configuration require Go implementations.
 // Run blocks until compilation ends or the context is canceled. It returns a
 // process exit status and writes diagnostics to Stderr, keeping CSS on Stdout.
 func Run(ctx context.Context, args []string, options Options) int {
+	return run(ctx, args, runOptions{Options: options})
+}
+
+func run(ctx context.Context, args []string, options runOptions) int {
 	if options.Stdin == nil {
 		options.Stdin = os.Stdin
 	}
@@ -197,7 +206,7 @@ func fileStamp(name string) stamp {
 	return stamp{info.ModTime(), info.Size(), true}
 }
 
-func build(ctx context.Context, f flags, options Options) error {
+func build(ctx context.Context, f flags, options runOptions) error {
 	base, err := filepath.Abs(f.cwd)
 	if err != nil {
 		return err
@@ -289,7 +298,7 @@ func build(ctx context.Context, f flags, options Options) error {
 		if from == "" || from == "-" {
 			from = "<stdin>"
 		}
-		compiled, err := rocketwind.Compile(text, rocketwind.Config{Compatibility: f.compatibility, From: from, Base: entryBase, LoadStylesheet: fs.LoadStylesheet, LoadModule: loadModule, ExistingClasses: classes})
+		compiled, err := rocketwind.Compile(text, rocketwind.Config{Compatibility: f.compatibility, From: from, Base: entryBase, LoadStylesheet: options.stylesheetLoader(fs), LoadModule: loadModule, ExistingClasses: classes})
 		if err != nil {
 			return err
 		}
