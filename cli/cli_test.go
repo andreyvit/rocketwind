@@ -32,7 +32,7 @@ func TestCompileFilesAndExclusions(t *testing.T) {
 		t.Fatal(err)
 	}
 	css := string(data)
-	for _, want := range []string{".grid {", ".p-big {", "27rem", "purple", ".hover\\:text-brand", "url(./card.png)"} {
+	for _, want := range []string{".grid {", ".p-big {", "27rem", "purple", ".hover\\:text-brand", "url(./card.png)", `"Liberation Mono",`} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("missing %q", want)
 		}

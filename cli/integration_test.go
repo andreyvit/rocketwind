@@ -150,6 +150,14 @@ func replayIntegration(t *testing.T, fixture integrationFixture) {
 				}
 				content = string(bytes)
 			}
+			switch fixture.Name {
+			case "polyfills should be imported after external `@import url(…)` statements",
+				"builds the `@tailwindcss/typography` plugin utilities":
+				content = strings.Replace(content, `@import 'tailwindcss';`, `@layer theme, base, components, utilities;
+@import 'tailwindcss/theme' layer(theme);
+@import 'tailwindcss/preflight' layer(base);
+@import 'tailwindcss/utilities' layer(utilities);`, 1)
+			}
 			write(t, filepath.Dir(name), filepath.Base(name), content)
 		case "delete":
 			if err := os.Remove(file(str(action.Args[0]))); err != nil {

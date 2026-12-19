@@ -160,3 +160,17 @@ func TestJSONGoPlugins(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishedStylesheetImports(t *testing.T) {
+	for _, tc := range []struct{ id, font string }{
+		{"tailwindcss", `"Liberation Mono",`},
+		{"tailwindcss/index.css", `"Liberation Mono",`},
+		{"tailwindcss/theme.css", `'Liberation Mono',`},
+		{"tailwindcss/preflight.css", `'Liberation Mono',`},
+	} {
+		sheet, err := (Filesystem{}).LoadStylesheet(tc.id, ".")
+		if err != nil || !strings.Contains(sheet.Content, tc.font) {
+			t.Errorf("import %q: got %v, expected %s in stylesheet", tc.id, err, tc.font)
+		}
+	}
+}

@@ -1,13 +1,21 @@
 package rocketwind
 
 import (
-	"embed"
+	_ "embed"
 	"fmt"
 	"strings"
 )
 
-//go:embed data/theme.css data/preflight.css
-var builtins embed.FS
+// Tailwind's published index.css has different quoting and line breaks from
+// the individual stylesheets. Preserve both forms for unoptimized builds.
+var (
+	//go:embed data/index.css
+	indexCSS string
+	//go:embed data/theme.css
+	themeCSS string
+	//go:embed data/preflight.css
+	preflightCSS string
+)
 
 // Stylesheet is an imported stylesheet. Base is used for its relative imports.
 type Stylesheet struct{ Path, Base, Content string }
@@ -15,16 +23,20 @@ type StylesheetLoader func(id, base string) (Stylesheet, error)
 
 func loadBuiltinStylesheet(id string) (Stylesheet, bool) {
 	name := strings.TrimSuffix(id, ".css")
+	var content string
 	switch name {
-	case "tailwindcss":
-		return Stylesheet{Path: "rocketwind:tailwindcss/index.css", Base: "rocketwind:tailwindcss", Content: "@layer theme, base, components, utilities;\n@import 'tailwindcss/theme' layer(theme);\n@import 'tailwindcss/preflight' layer(base);\n@import 'tailwindcss/utilities' layer(utilities);"}, true
-	case "tailwindcss/theme", "tailwindcss/preflight":
-		data, _ := builtins.ReadFile("data/" + strings.TrimPrefix(name, "tailwindcss/") + ".css")
-		return Stylesheet{Path: "rocketwind:" + name + ".css", Base: "rocketwind:tailwindcss", Content: string(data)}, true
+	case "tailwindcss", "tailwindcss/index":
+		name, content = "tailwindcss/index", indexCSS
+	case "tailwindcss/theme":
+		content = themeCSS
+	case "tailwindcss/preflight":
+		content = preflightCSS
 	case "tailwindcss/utilities":
 		return Stylesheet{Path: "rocketwind:tailwindcss/utilities.css", Content: "@tailwind utilities;"}, true
+	default:
+		return Stylesheet{}, false
 	}
-	return Stylesheet{}, false
+	return Stylesheet{Path: "rocketwind:" + name + ".css", Base: "rocketwind:tailwindcss", Content: content}, true
 }
 
 func importFeatures(nodes []*Node) Features {
