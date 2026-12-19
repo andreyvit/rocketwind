@@ -92,7 +92,6 @@ type Compiler struct {
 	legacyVariantValues   map[string]ConfigObject
 	customGroups          map[string][]staticUtilityGroup
 	customErrors          map[string]error
-	customReferences      map[string]bool
 }
 
 func New(config Config) *Compiler {
@@ -448,7 +447,11 @@ func (b *buildContext) candidateGroups(candidate Candidate) [][]*Node {
 		var result [][]*Node
 		if groups := b.compiler.customGroups[candidate.Root]; len(groups) > 0 {
 			for _, group := range groups {
-				result = append(result, group.nodes)
+				nodes := group.nodes
+				if group.fromAddUtilities {
+					nodes = replaceUtilityReferences(nodes, candidate.Root, candidate.Raw)
+				}
+				result = append(result, nodes)
 			}
 		} else if nodes := b.compiler.custom[candidate.Root]; len(nodes) > 0 {
 			result = append(result, nodes)
@@ -459,11 +462,6 @@ func (b *buildContext) candidateGroups(candidate Candidate) [][]*Node {
 			result = append(result, b.container())
 		} else if nodes := builtinStatic[candidate.Root]; len(nodes) > 0 {
 			result = append(result, nodes)
-		}
-		if b.compiler.customReferences[candidate.Root] {
-			for i, nodes := range result {
-				result[i] = replaceUtilityReferences(nodes, candidate.Root, candidate.Raw)
-			}
 		}
 		return result
 	case "arbitrary":
