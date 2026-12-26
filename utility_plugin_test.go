@@ -213,3 +213,67 @@ func TestPluginAndStylesheetShareUtilityName(t *testing.T) {
 		t.Fatalf("%v\n%s", err, css)
 	}
 }
+
+func TestPluginAndStylesheetVariantReferenceRewriting(t *testing.T) {
+	plugin := func(api *PluginAPI) error {
+		return api.AddUtilities([]*Node{{Kind: "rule", Name: ".badge", Nodes: []*Node{
+			{Kind: "rule", Name: "& .badge", Nodes: declarations("font-weight", "bold")},
+		}}})
+	}
+	c, err := Compile(`
+		@utility badge {
+			& .badge { color: red; }
+			.badge & { background: blue; }
+		}
+		@plugin "labels";
+		@tailwind utilities;
+	`, Config{Plugins: map[string]Plugin{"labels": plugin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"hover:badge"})
+	want := `@media (hover: hover) {
+  .hover\:badge:hover .hover\:badge {
+    font-weight: bold;
+  }
+  .hover\:badge:hover .badge {
+    color: red;
+  }
+  .badge .hover\:badge:hover {
+    background: blue;
+  }
+}
+`
+	if err != nil || css != want {
+		t.Fatalf("%v\ngot %q, want %q", err, css, want)
+	}
+
+	prefixed, err := Compile(`
+		@theme prefix(tw);
+		@utility badge {
+			& .badge { color: red; }
+			.badge & { background: blue; }
+		}
+		@plugin "labels";
+		@tailwind utilities;
+	`, Config{Plugins: map[string]Plugin{"labels": plugin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err = prefixed.Build([]string{"tw:hover:badge"})
+	prefixedWant := `@media (hover: hover) {
+  .tw\:hover\:badge:hover .tw\:badge {
+    font-weight: bold;
+  }
+  .tw\:hover\:badge:hover .badge {
+    color: red;
+  }
+  .badge .tw\:hover\:badge:hover {
+    background: blue;
+  }
+}
+`
+	if err != nil || css != prefixedWant {
+		t.Fatalf("prefixed %v\ngot %q, want %q", err, css, prefixedWant)
+	}
+}
