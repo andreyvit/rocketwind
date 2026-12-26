@@ -176,3 +176,100 @@ func TestThemeOrderAfterReset(t *testing.T) {
 		t.Fatalf("%v\ngot %q, want %q", err, css, want)
 	}
 }
+
+func TestThemeResetWithoutRedefinition(t *testing.T) {
+	c, err := Compile(`@theme static { --color-a: red; --color-a: initial; }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build(nil)
+	if err != nil || css != "" || strings.Contains(css, "--color-a") {
+		t.Fatalf("static reset: %v\n%s", err, css)
+	}
+
+	c, err = Compile(`@theme { --color-a: red; --color-a: initial; } .a { color: var(--color-a); }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err = c.Build(nil)
+	if err != nil || strings.Contains(css, "--color-a:") || !strings.Contains(css, "color: var(--color-a)") {
+		t.Fatalf("referenced reset: %v\n%s", err, css)
+	}
+}
+
+func TestBareNamespaceWildcardReset(t *testing.T) {
+	c, err := Compile(`@theme { --spacing: 0.25rem; --spacing-*: initial; } @tailwind utilities;`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"p-4"})
+	if err != nil || strings.Contains(css, ".p-4") || strings.Contains(css, "padding") {
+		t.Fatalf("spacing reset: %v\n%s", err, css)
+	}
+
+	c, err = Compile(`@theme { --shadow: 0 1px #000; --shadow-*: initial; } @tailwind utilities;`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err = c.Build([]string{"shadow"})
+	if err != nil || strings.Contains(css, ".shadow") {
+		t.Fatalf("shadow reset: %v\n%s", err, css)
+	}
+}
+
+func TestWildcardResetRawPrefixMatching(t *testing.T) {
+	c, err := Compile(`@theme static { --color-red: red; --colorway: pink; --font-weight-bold: 700; --font-weighty: 1; --color-*: initial; }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build(nil)
+	if err != nil || strings.Contains(css, "--color-red") || strings.Contains(css, "--colorway") || !strings.Contains(css, "--font-weight-bold: 700") || !strings.Contains(css, "--font-weighty: 1") {
+		t.Fatalf("color prefix: %v\n%s", err, css)
+	}
+
+	c, err = Compile(`@theme static { --font-sans: sans-serif; --font-weight-bold: 700; --font-weighty: 1; --font-*: initial; }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err = c.Build(nil)
+	if err != nil || strings.Contains(css, "--font-sans") || !strings.Contains(css, "--font-weight-bold: 700") || !strings.Contains(css, "--font-weighty: 1") {
+		t.Fatalf("font prefix: %v\n%s", err, css)
+	}
+
+	c, err = Compile(`@theme static { --color-red: red; --spacing: 1rem; --font-sans: sans-serif; --*: initial; }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err = c.Build(nil)
+	if err != nil || css != "" {
+		t.Fatalf("star reset: %v\n%s", err, css)
+	}
+}
+
+func TestRepeatedThemeResetAndRedefinition(t *testing.T) {
+	c, err := Compile(`@theme static { --fn: theme; --x: blue; --a: theme(--x); --a: initial; --x: green; --a: theme(--x); --a: initial; --x: red; --a: theme(--fn)(--x); }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build(nil)
+	want := `:root, :host {
+  --fn: theme;
+  --x: red;
+  --a: theme(--x);
+}
+`
+	if err != nil || css != want {
+		t.Fatalf("%v\ngot %q, want %q", err, css, want)
+	}
+}
+
+func TestThemeOverwriteEvaluatesOnce(t *testing.T) {
+	c, err := Compile(`@theme static { --fn: theme; --x: red; --a: old; --a: theme(--fn)(--x); }`, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build(nil)
+	if err != nil || !strings.Contains(css, "--a: theme(--x);") || strings.Contains(css, "--a: red;") || strings.Contains(css, "--a: old;") {
+		t.Fatalf("%v\n%s", err, css)
+	}
+}

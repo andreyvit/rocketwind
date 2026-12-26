@@ -146,8 +146,10 @@ func Compile(input string, config Config) (*Compiler, error) {
 						if c.themeSources != nil {
 							c.themeSources[d.Name] = location(d)
 						}
+						if _, ordered := c.themeFlags[d.Name]; !ordered {
+							c.themeOrder = append(c.themeOrder, d.Name)
+						}
 						c.themeFlags[d.Name] = n.Value
-						c.themeOrder = append(c.themeOrder, d.Name)
 					}
 					if !c.themePlaced && !strings.Contains(n.Value, "reference") {
 						result = append(result, &Node{Kind: "theme"})
@@ -283,8 +285,9 @@ func (c *Compiler) resetTheme(name string) {
 		delete(c.themeSources, key)
 	}
 	if namespace, wildcard := strings.CutSuffix(name, "-*"); wildcard {
+		ignored := ignoredThemePrefixes(namespace)
 		for key := range c.config.Theme {
-			if strings.HasPrefix(key, namespace+"-") && !ignoredThemeKey(key, namespace) {
+			if strings.HasPrefix(key, namespace) && !slices.ContainsFunc(ignored, func(p string) bool { return strings.HasPrefix(key, p) }) {
 				remove(key)
 			}
 		}

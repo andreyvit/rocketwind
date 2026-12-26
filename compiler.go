@@ -816,21 +816,24 @@ func naturalCompare(a, z string) int {
 	return cmp.Compare(len(a), len(z))
 }
 
-func ignoredThemeKey(key, namespace string) bool {
-	var ignores []string
+func ignoredThemePrefixes(namespace string) []string {
 	switch namespace {
 	case "--font":
-		ignores = []string{"--font-weight", "--font-size"}
+		return []string{"--font-weight", "--font-size"}
 	case "--inset":
-		ignores = []string{"--inset-shadow", "--inset-ring"}
+		return []string{"--inset-shadow", "--inset-ring"}
 	case "--text":
-		ignores = []string{"--text-color", "--text-decoration-color", "--text-decoration-thickness", "--text-indent", "--text-shadow", "--text-underline-offset"}
+		return []string{"--text-color", "--text-decoration-color", "--text-decoration-thickness", "--text-indent", "--text-shadow", "--text-underline-offset"}
 	case "--grid-column":
-		ignores = []string{"--grid-column-start", "--grid-column-end"}
+		return []string{"--grid-column-start", "--grid-column-end"}
 	case "--grid-row":
-		ignores = []string{"--grid-row-start", "--grid-row-end"}
+		return []string{"--grid-row-start", "--grid-row-end"}
 	}
-	for _, prefix := range ignores {
+	return nil
+}
+
+func ignoredThemeKey(key, namespace string) bool {
+	for _, prefix := range ignoredThemePrefixes(namespace) {
 		if key == prefix || strings.HasPrefix(key, prefix+"-") {
 			return true
 		}
