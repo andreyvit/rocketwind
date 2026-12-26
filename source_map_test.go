@@ -236,6 +236,40 @@ func TestSourceMapEncoding(t *testing.T) {
 	}
 }
 
+func TestPublishedIndexSourceMap(t *testing.T) {
+	c, err := Compile(`@import "tailwindcss";`, Config{From: "app.css"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, m, err := c.BuildWithSourceMap([]string{"font-sans", "font-mono", "p-4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var indexContent string
+	var sawIndex bool
+	for i, src := range m.Sources {
+		switch src {
+		case "rocketwind:tailwindcss/theme.css", "rocketwind:tailwindcss/preflight.css", "rocketwind:tailwindcss/utilities.css":
+			t.Fatalf("attributed builtin rules to %s: %q", src, m.Sources)
+		case "rocketwind:tailwindcss/index.css":
+			sawIndex = true
+			if i < len(m.SourcesContent) {
+				indexContent = m.SourcesContent[i]
+			}
+		}
+	}
+	if !sawIndex {
+		t.Fatalf("missing rocketwind:tailwindcss/index.css in %q", m.Sources)
+	}
+	data, err := os.ReadFile("data/index.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if indexContent != string(data) {
+		t.Fatalf("index.css sourcesContent: got %d bytes, want %d", len(indexContent), len(data))
+	}
+}
+
 func TestSourceMapBuilderAndConcurrency(t *testing.T) {
 	c, err := Compile(`@import "tailwindcss"; .card { @apply hover:flex flex; }`, Config{From: "app.css"})
 	if err != nil {
