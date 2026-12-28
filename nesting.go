@@ -1,7 +1,10 @@
 // CSS nesting follows Tailwind CSS v4.3.4 under the MIT license.
 package rocketwind
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 type selectorFrame struct {
 	selector string
@@ -9,11 +12,20 @@ type selectorFrame struct {
 	location cssLocation
 }
 
-func flattenRules(input []*Node) []*Node {
-	return flattenRulesMode(input, false)
-}
-
-func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
+func flattenRulesMode(input []*Node, lowerAll bool) ([]*Node, error) {
+	remaining := int64(maxExpansion)
+	var err error
+	// Each parent copy also needs a parsed selector tree. Reserve space
+	// before parsing the parent or constructing the expanded string.
+	nest := func(part, parent string) string {
+		copies := max(1, strings.Count(part, "&"))
+		remaining -= int64(len(part)) + int64(copies)*(int64(len(parent))+5)*16
+		if remaining < 0 {
+			err = fmt.Errorf("selector expansion exceeds limit")
+			return ""
+		}
+		return nestSelectorMode(part, parent, lowerAll)
+	}
 	var result []*Node
 	var selectors []selectorFrame
 	var atRules []*Node
@@ -88,6 +100,11 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 					return
 				}
 			}
+			remaining -= int64(len(selector))
+			if remaining < 0 {
+				err = fmt.Errorf("selector expansion exceeds limit")
+				return
+			}
 			root = withLocation(&Node{Kind: "rule", Name: selector, Nodes: []*Node{node}}, selectors[len(selectors)-1].location)
 			group = &root.Nodes
 		}
@@ -110,6 +127,9 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 	}
 	var walk func(*Node)
 	walk = func(node *Node) {
+		if err != nil {
+			return
+		}
 		switch node.Kind {
 		case "rule":
 			group = nil
@@ -138,7 +158,7 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 			} else {
 				var all, live []string
 				for part := range Segments(selector, ',') {
-					resolved := nestSelectorMode(part, selectors[len(selectors)-1].selector, lowerAll)
+					resolved := nest(part, selectors[len(selectors)-1].selector)
 					all = append(all, resolved)
 					if !deadSelector(resolved) {
 						live = append(live, resolved)
@@ -217,7 +237,7 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 						if !end && !variant && parent != "" {
 							var resolved []string
 							for item := range Segments(selector, ',') {
-								resolved = append(resolved, nestSelectorMode(strings.TrimSpace(item), parent, lowerAll))
+								resolved = append(resolved, nest(strings.TrimSpace(item), parent))
 							}
 							selector = strings.Join(resolved, ", ")
 							consumed = true
@@ -229,7 +249,7 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 							if end {
 								replacement = ":where(:scope)"
 							}
-							selector = nestSelectorMode(selector, replacement, lowerAll)
+							selector = nest(selector, replacement)
 							if !end && parent != "" {
 								consumed = true
 							}
@@ -275,6 +295,9 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 	for _, n := range input {
 		walk(n)
 	}
+	if err != nil {
+		return nil, err
+	}
 	for nodes := range dedupe {
 		seen := map[string]bool{}
 		for i := len(*nodes) - 1; i >= 0; i-- {
@@ -293,7 +316,7 @@ func flattenRulesMode(input []*Node, lowerAll bool) []*Node {
 			}
 		}
 	}
-	return result
+	return result, nil
 }
 
 func wrapScopeDeclarations(nodes []*Node) []*Node {

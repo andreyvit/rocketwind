@@ -7,21 +7,26 @@ import (
 	"strings"
 )
 
+type mediaDefinitions struct {
+	values    map[string]string
+	expansion int
+}
+
 // Tailwind 4.3 targets Safari/iOS 16.4, Firefox 128 and Chrome 111. Keep
 // browser lowering separate from compilation: unoptimized utility output must
 // retain Tailwind's original syntax, including range queries and nesting.
 func optimizeBrowserCSS(nodes []*Node) ([]*Node, error) {
-	custom := make(map[string]string)
+	custom := &mediaDefinitions{values: make(map[string]string)}
 	for _, node := range nodes {
 		if node.Name == "@custom-media" {
 			name, value, _ := strings.Cut(node.Value, " ")
-			custom[name] = strings.TrimSpace(value)
+			custom.values[name] = strings.TrimSpace(value)
 		}
 	}
 	return lowerBrowserNodes(nodes, custom)
 }
 
-func lowerBrowserNodes(nodes []*Node, custom map[string]string) ([]*Node, error) {
+func lowerBrowserNodes(nodes []*Node, custom *mediaDefinitions) ([]*Node, error) {
 	output := browserOutput{nodes: nodes[:0]}
 	for i, node := range nodes {
 		if output.limit >= 0 {
@@ -374,7 +379,7 @@ type browserQuery struct {
 	parts      []*browserQuery
 }
 
-func lowerBrowserQuery(value string, media bool, custom map[string]string) (string, error) {
+func lowerBrowserQuery(value string, media bool, custom *mediaDefinitions) (string, error) {
 	prefix := ""
 	if !media {
 		custom = nil
@@ -401,7 +406,7 @@ func lowerBrowserQuery(value string, media bool, custom map[string]string) (stri
 	return prefix + output.String(), nil
 }
 
-func parseBrowserQuery(value string, media bool, custom map[string]string, path []string) (*browserQuery, error) {
+func parseBrowserQuery(value string, media bool, custom *mediaDefinitions, path []string) (*browserQuery, error) {
 	value = strings.TrimSpace(value)
 	// A media-type qualifier negates the whole query. `not (condition)` is
 	// instead a condition-level negation and can invert a range comparison.
@@ -467,7 +472,11 @@ func parseBrowserQuery(value string, media bool, custom map[string]string, path 
 					return nil, fmt.Errorf("Circular custom media query %s detected", inner)
 				}
 			}
-			definition, ok := custom[inner]
+			definition, ok := custom.values[inner]
+			custom.expansion += len(definition) + 512
+			if custom.expansion > maxExpansion || len(path) >= maxCSSNesting {
+				return nil, fmt.Errorf("@custom-media expansion exceeds limit")
+			}
 			if !ok {
 				return nil, fmt.Errorf("Custom media query %s is not defined", inner)
 			}

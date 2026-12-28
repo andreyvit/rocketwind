@@ -54,6 +54,14 @@ func parseValue(s string) []*valueNode {
 			}
 		case c == '/':
 			flush()
+			if i+1 < len(s) && s[i+1] == '*' {
+				if end := strings.Index(s[i+2:], "*/"); end >= 0 {
+					end += i + 4
+					add(&valueNode{kind: 'c', value: s[i:end]})
+					i = end - 1
+					continue
+				}
+			}
 			add(&valueNode{kind: 'w', value: "/"})
 		case valueSeparator(c):
 			flush()

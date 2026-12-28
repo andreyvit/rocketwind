@@ -2,6 +2,7 @@ package rocketwind
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -431,7 +432,12 @@ func (b *buildContext) renderV3(nodes []*Node) string {
 		return result
 	}
 	nodes = strip(nodes)
-	nodes = v3Collapse(v3Flatten(append(globals, nodes...)))
+	nodes, err := v3Flatten(append(globals, nodes...))
+	if err != nil {
+		b.err = err
+		return ""
+	}
+	nodes = v3Collapse(nodes)
 	if prefix := b.compiler.config.InternalVariablePrefix; prefix != "" {
 		nodes = namespaceInternalVariables(nodes, prefix)
 	}
@@ -446,10 +452,14 @@ func (b *buildContext) renderV3(nodes []*Node) string {
 
 // Tailwind 3 expands selector lists as a Cartesian product. It does not use
 // CSS nesting's :is() specificity or simplify universal selectors.
-func v3Flatten(input []*Node) []*Node {
+func v3Flatten(input []*Node) ([]*Node, error) {
+	remaining := int64(maxExpansion)
 	var output []*Node
 	var walk func([]*Node, string, []*Node, bool)
 	emit := func(node *Node, wrappers []*Node) {
+		if node.Kind == "rule" {
+			remaining -= int64(len(node.Name))
+		}
 		for i := len(wrappers) - 1; i >= 0; i-- {
 			copy := *wrappers[i]
 			copy.Nodes = []*Node{node}
@@ -481,6 +491,9 @@ func v3Flatten(input []*Node) []*Node {
 				continue
 			}
 			flush()
+			if remaining < 0 {
+				return
+			}
 			switch {
 			case n.Kind == "rule" || n.Kind == "v3-rule":
 				selector := n.Name
@@ -488,6 +501,12 @@ func v3Flatten(input []*Node) []*Node {
 					var selectors []string
 					for p := range Segments(parent, ',') {
 						for s := range Segments(selector, ',') {
+							// Charge each parent copy before allocating its selector tree.
+							copies := max(1, strings.Count(s, "&"))
+							remaining -= int64(len(s)) + int64(copies)*(int64(len(p))+5)*16
+							if remaining < 0 {
+								return
+							}
 							tree := parseSelectorMode(strings.TrimSpace(s), true)
 							if replaceNesting(tree, strings.TrimSpace(p)) {
 								selectors = append(selectors, selectorCSS(tree))
@@ -514,7 +533,10 @@ func v3Flatten(input []*Node) []*Node {
 		flush()
 	}
 	walk(input, "", nil, false)
-	return output
+	if remaining < 0 {
+		return nil, fmt.Errorf("selector expansion exceeds limit")
+	}
+	return output, nil
 }
 
 func v3Opacity(nodes []*Node, value, variable string) []*Node {

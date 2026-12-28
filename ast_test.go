@@ -32,7 +32,11 @@ func TestUpstreamAST(t *testing.T) {
 		case "internal:ast:print":
 			writeCSS(&out, nodes, 0)
 		case "internal:ast:nesting":
-			writeCSS(&out, flattenRules(nodes), 0)
+			flat, err := flattenRulesMode(nodes, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeCSS(&out, flat, 0)
 		case "internal:ast:optimize":
 			b := buildContext{compiler: New(Config{NoDefaultTheme: true}), used: map[string]bool{}}
 			out.WriteString(b.render(nodes))

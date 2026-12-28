@@ -1,11 +1,21 @@
 package rocketwind
 
-import "strings"
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+var errInvalidExpandedCSS = errors.New("invalid CSS value after expansion")
 
 func (b *buildContext) evaluateNodes(nodes []*Node) []*Node {
 	var result []*Node
 	for i, n := range nodes {
 		value, children := n.Value, n.Nodes
+		// No placeholder or function name is shorter than "theme(".
+		if result == nil && len(children) == 0 && len(value) < len("theme(") {
+			continue
+		}
 		if strings.Contains(value, "__ROCKETWIND_DEFAULT_") {
 			for key, fallback := range defaultValues {
 				resolved := b.themeValue(key)
@@ -18,12 +28,20 @@ func (b *buildContext) evaluateNodes(nodes []*Node) []*Node {
 				value = strings.ReplaceAll(value, "__ROCKETWIND_DEFAULT_"+strings.ReplaceAll(key[2:], "-", "_")+"__", resolved)
 			}
 		}
-		if strings.Contains(value, "--spacing(") || strings.Contains(value, "--alpha(") || strings.Contains(value, "theme(") {
+		if strings.IndexByte(value, '(') >= 0 && (strings.Contains(value, "--spacing(") ||
+			strings.Contains(value, "--alpha(") || strings.Contains(value, "theme(")) {
+			before := b.expansion
 			values := parseValue(value)
 			if !b.evaluateFunctions(values, n.Kind == "at-rule", 0) {
 				return nil
 			}
 			value = valueCSS(values)
+			// Substitution can form a new token, such as url(, across the boundary.
+			allowBlocks := n.Kind == "declaration" && strings.HasPrefix(n.Name, "--")
+			if b.expansion != before && (n.Kind == "declaration" || n.Kind == "at-rule") && !cssValueFits(value, nil, allowBlocks) {
+				b.err = fmt.Errorf("%w for %q", errInvalidExpandedCSS, n.Name)
+				return nil
+			}
 		}
 		if n.Nodes != nil {
 			children = b.evaluateNodes(n.Nodes)
@@ -140,6 +158,10 @@ func (b *buildContext) polyfillColors(nodes []*Node, inside bool) []*Node {
 	for i, n := range nodes {
 		if n.Kind == "declaration" && !inside && strings.Contains(n.Value, "color-mix(") {
 			if fallback, needed := b.colorFallback(n.Value); needed {
+				if !cssValueFits(fallback, nil, strings.HasPrefix(n.Name, "--")) {
+					b.err = fmt.Errorf("invalid color-mix fallback for %q", n.Name)
+					return nil
+				}
 				if result == nil {
 					result = make([]*Node, i, len(nodes)+1)
 					copy(result, nodes[:i])

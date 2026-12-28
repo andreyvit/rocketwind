@@ -1,6 +1,7 @@
 package rocketwind
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -46,9 +47,14 @@ func dimension(value string) (float64, string, bool) {
 	return n, value[i:], err == nil || math.IsInf(n, 0)
 }
 
+var (
+	errThemeDepth     = errors.New("Circular theme function reference")
+	errThemeExpansion = errors.New("theme function expansion exceeds limit")
+)
+
 func (b *buildContext) evaluateFunctions(nodes []*valueNode, atRule bool, depth int) bool {
 	if depth > 100 {
-		b.err = fmt.Errorf("Circular theme function reference")
+		b.err = errThemeDepth
 		return false
 	}
 	for _, n := range nodes {
@@ -65,6 +71,12 @@ func (b *buildContext) evaluateFunctions(nodes []*valueNode, atRule bool, depth 
 			value, err := b.evaluateFunction(n.value, args, atRule)
 			if err != nil {
 				b.err = err
+				return false
+			}
+			// Include the cost of parsing and evaluating each substitution.
+			b.expansion += len(value) + 64*strings.Count(value, " ") + 256
+			if b.expansion > maxExpansion {
+				b.err = errThemeExpansion
 				return false
 			}
 			replacement := parseValue(value)

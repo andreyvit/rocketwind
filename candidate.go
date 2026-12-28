@@ -83,6 +83,9 @@ func validArbitrary(s string) bool {
 				return false
 			}
 		}
+		if len(stack) > maxCSSNesting {
+			return false
+		}
 	}
 	return len(stack) == 0
 }

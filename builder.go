@@ -25,6 +25,9 @@ func (builder *Builder) Build(candidates []string) (string, error) {
 
 func (builder *Builder) build(candidates []string, track bool) (string, error) {
 	c := builder.compiler
+	if c.configErr != nil {
+		return "", c.configErr
+	}
 	if c.hasInput && c.features == 0 && c.config.Compatibility != Tailwind3 {
 		return c.inputCSS, nil
 	}
@@ -60,11 +63,19 @@ func (builder *Builder) build(candidates []string, track bool) (string, error) {
 	if len(rules) == 0 && len(b.externalVariables) == 0 && builder.built {
 		return builder.css, nil
 	}
-	builder.externalVariables = append(builder.externalVariables, b.externalVariables...)
-	b.externalVariables = builder.externalVariables
-	builder.rules = append(builder.rules, rules...)
-	slices.SortStableFunc(builder.rules, b.compareRules)
-	builder.css = b.renderRules(builder.rules)
+	b.externalVariables = append(builder.externalVariables, b.externalVariables...)
+	merged := append(builder.rules, rules...)
+	slices.SortStableFunc(merged, b.compareRules)
+	css := b.renderRules(merged)
+	if b.err != nil {
+		for _, class := range added {
+			delete(builder.seen, class)
+		}
+		// Stable sorting preserved the order of the previously committed rules.
+		builder.rules = slices.DeleteFunc(merged, func(r compiledRule) bool { return !builder.seen[r.raw] })
+		return builder.css, b.err
+	}
+	builder.rules, builder.externalVariables, builder.css = merged, b.externalVariables, css
 	builder.sourceMap = nil
 	if track {
 		builder.sourceMap = createSourceMap(builder.css, b.mappings).encode()

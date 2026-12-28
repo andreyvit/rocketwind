@@ -2,6 +2,7 @@ package rocketwind
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"strings"
 )
@@ -107,6 +108,33 @@ func slotNodes(template, content []*Node) []*Node {
 	}
 	return result
 }
+
+const maxVariantNodes = 1 << 16
+
+var errVariantExpansion = errors.New("variant expansion exceeds limit")
+
+// applyVariant bounds one class. Variants that repeat their contents, such as
+// marker, multiply when stacked, and later passes visit every repetition.
+func (b *buildContext) applyVariant(nodes []*Node, v *parsedVariant) ([]*Node, bool) {
+	nodes, ok := b.applyParsedVariant(nodes, v, 0)
+	remaining := maxVariantNodes
+	var fits func([]*Node) bool
+	fits = func(nodes []*Node) bool {
+		remaining -= len(nodes)
+		for _, n := range nodes {
+			if remaining < 0 || !fits(n.Nodes) {
+				return false
+			}
+		}
+		return remaining >= 0
+	}
+	if ok && !fits(nodes) {
+		b.err = errVariantExpansion
+		return nil, false
+	}
+	return nodes, ok
+}
+
 func (b *buildContext) applyParsedVariant(nodes []*Node, v *parsedVariant, depth int) ([]*Node, bool) {
 	if v.auto {
 		resolved := *v

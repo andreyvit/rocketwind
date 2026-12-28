@@ -187,8 +187,16 @@ func (b *buildContext) render(nodes []*Node) string {
 	}
 	if b.compiler.config.DisablePolyfills&PolyfillColorMix == 0 {
 		nodes = b.polyfillColors(nodes, false)
+		if b.err != nil {
+			return ""
+		}
 	}
-	nodes = flattenRules(nodes)
+	var err error
+	nodes, err = flattenRulesMode(nodes, false)
+	if err != nil {
+		b.err = err
+		return ""
+	}
 	if len(propertyDefaults)+len(inheritedDefaults) > 0 {
 		first := propertyDefaults
 		if len(inheritedDefaults) > 0 {

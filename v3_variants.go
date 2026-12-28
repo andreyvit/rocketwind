@@ -172,25 +172,40 @@ func (b *buildContext) applyV3Variant(nodes []*Node, v *parsedVariant, depth int
 }
 
 func v3RemoveAlpha(nodes []*Node, names []string) []*Node {
+	// Variants may share entire subtrees. Copy only affected paths.
 	var result []*Node
-	for _, n := range nodes {
+	for i, n := range nodes {
+		value, children := n.Value, n.Nodes
 		remove := false
-		copy := *n
 		for _, name := range names {
 			if n.Kind == "declaration" && n.Name == name {
 				remove = true
 				break
 			}
-			copy.Value = strings.ReplaceAll(copy.Value, "/ var("+name+", 1)", "")
-			copy.Value = strings.ReplaceAll(copy.Value, "/ var("+name+")", "")
+			if strings.Contains(value, name) {
+				value = strings.ReplaceAll(value, "/ var("+name+", 1)", "")
+				value = strings.ReplaceAll(value, "/ var("+name+")", "")
+			}
 		}
-		if remove {
-			continue
+		if len(children) > 0 {
+			children = v3RemoveAlpha(children, names)
 		}
-		if n.Nodes != nil {
-			copy.Nodes = v3RemoveAlpha(n.Nodes, names)
+		changed := value != n.Value || !sameNodeSlice(children, n.Nodes)
+		if result == nil && (remove || changed) {
+			result = make([]*Node, i, len(nodes))
+			copy(result, nodes[:i])
 		}
-		result = append(result, &copy)
+		if result != nil && !remove {
+			if changed {
+				clone := *n
+				clone.Value, clone.Nodes = value, children
+				n = &clone
+			}
+			result = append(result, n)
+		}
+	}
+	if result == nil {
+		return nodes
 	}
 	return result
 }

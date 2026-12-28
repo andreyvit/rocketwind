@@ -100,6 +100,9 @@ type Rule struct {
 // Parameters use {expression}; whole-class parameters must have TypeClasses.
 // Literal braces can be escaped with a backslash.
 func (c *Compiler) Prepare(classes string, options TemplateOptions) (*Template, error) {
+	if c.configErr != nil {
+		return nil, c.configErr
+	}
 	t := &Template{compiler: c, marker: "RWparam"}
 	for strings.Contains(classes, t.marker) {
 		t.marker += "X"
@@ -279,6 +282,9 @@ func (t *Template) Nodes(resolve ResolveFunc) ([]*Node, error) {
 // Render generates only the supplied named rules and their CSS dependencies.
 // It does not emit the compiler's input stylesheet or accumulate prior calls.
 func (c *Compiler) Render(rules []Rule) (string, error) {
+	if c.configErr != nil {
+		return "", c.configErr
+	}
 	b := buildContext{compiler: c, used: map[string]bool{}, inApply: true, standalone: true}
 	var nodes []*Node
 	for _, rule := range rules {
@@ -303,13 +309,17 @@ func (c *Compiler) Render(rules []Rule) (string, error) {
 type templateResolution struct {
 	template *Template
 	resolve  ResolveFunc
-	values   []Value
-	resolved []bool
+	values   []resolvedValue
+}
+
+type resolvedValue struct {
+	Value
+	ready, urlOnly bool
 }
 
 func (r *templateResolution) get(index int) (Value, error) {
-	if r.resolved[index] {
-		return r.values[index], nil
+	if r.values[index].ready {
+		return r.values[index].Value, nil
 	}
 	p := r.template.parameters[index]
 	if r.resolve == nil {
@@ -331,7 +341,9 @@ func (r *templateResolution) get(index int) (Value, error) {
 			return Value{}, fmt.Errorf("parameter {%s} needs a CSS value", p.Expression)
 		}
 	}
-	r.values[index], r.resolved[index] = value, true
+	// A URL or quoted string can contain semicolons. Validate substitutions
+	// that need such a context in the assembled expression.
+	r.values[index] = resolvedValue{value, true, !validCSSValue(value.CSS)}
 	return value, nil
 }
 
@@ -341,6 +353,8 @@ func (r *templateResolution) text(input string) (value string, mode ValueMode, o
 	if index < 0 {
 		return input, ValueModeLiteral, false, nil
 	}
+	var local [4]insertion
+	ranges := local[:0]
 	var out strings.Builder
 	for index >= 0 {
 		end := index + len(marker)
@@ -355,6 +369,9 @@ func (r *templateResolution) text(input string) (value string, mode ValueMode, o
 			return "", ValueModeLiteral, true, err
 		}
 		if index == 0 && end+1 == len(input) && out.Len() == 0 {
+			if r.values[parameter].urlOnly {
+				return "", 0, false, fmt.Errorf("invalid standalone CSS value")
+			}
 			mode := resolved.Mode
 			if mode == ValueModeAuto && input[end] == 'L' {
 				mode = ValueModeLiteral
@@ -365,11 +382,15 @@ func (r *templateResolution) text(input string) (value string, mode ValueMode, o
 			return "", ValueModeLiteral, false, fmt.Errorf("named token for {%s} must fill the whole value", r.template.parameters[parameter].Expression)
 		}
 		out.WriteString(input[:index])
+		ranges = append(ranges, insertion{out.Len(), out.Len() + len(resolved.CSS), r.values[parameter].urlOnly})
 		out.WriteString(resolved.CSS)
 		input = input[end+1:]
 		index = strings.Index(input, marker)
 	}
 	out.WriteString(input)
+	if !cssValueFits(out.String(), ranges, false) {
+		return "", 0, false, fmt.Errorf("invalid CSS substitution")
+	}
 	return out.String(), ValueModeLiteral, false, nil
 }
 
@@ -419,6 +440,9 @@ func (r *templateResolution) variant(input *CandidateVariant) (*CandidateVariant
 	if input == nil {
 		return nil, false, nil
 	}
+	if input.Value == nil && input.Modifier == nil && input.Selector == "" && input.Variant == nil {
+		return input, false, nil
+	}
 	result := *input
 	var omit bool
 	var err error
@@ -449,8 +473,13 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 		return nil, fmt.Errorf("class list nesting exceeds 100 levels")
 	}
 	stack = append(stack, t)
-	r := templateResolution{t, resolve, make([]Value, len(t.parameters)), make([]bool, len(t.parameters))}
-	var result []*Node
+	var local [4]resolvedValue
+	values := local[:]
+	if len(t.parameters) > len(local) {
+		values = make([]resolvedValue, len(t.parameters))
+	}
+	r := templateResolution{t, resolve, values[:len(t.parameters)]}
+	result := make([]*Node, 0, len(t.entries))
 	for _, entry := range t.entries {
 		if entry.reference >= 0 {
 			value, err := r.get(entry.reference)
@@ -481,7 +510,7 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 					break
 				}
 				var valid bool
-				nodes, valid = b.applyParsedVariant(nodes, b.compiledVariant(resolved), 0)
+				nodes, valid = b.applyVariant(nodes, b.compiledVariant(resolved))
 				if b.err != nil {
 					return nil, b.err
 				}
@@ -513,14 +542,21 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 				accepted = true
 				continue
 			}
-			candidate.Variants = make([]*CandidateVariant, 0, len(input.Variants))
-			for _, variant := range input.Variants {
+			// Reuse prepared variants until a parameter changes one.
+			cloned := false
+			for i, variant := range input.Variants {
 				var value *CandidateVariant
 				value, omit, err = r.variant(variant)
 				if omit || err != nil {
 					break
 				}
-				candidate.Variants = append(candidate.Variants, value)
+				if value != variant {
+					if !cloned {
+						candidate.Variants = slices.Clone(input.Variants)
+						cloned = true
+					}
+					candidate.Variants[i] = value
+				}
 			}
 			if err != nil {
 				return nil, err
@@ -541,7 +577,7 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 				}
 				for _, variant := range candidate.Variants {
 					var valid bool
-					nodes, valid = b.applyParsedVariant(nodes, b.compiledVariant(variant), 0)
+					nodes, valid = b.applyVariant(nodes, b.compiledVariant(variant))
 					if b.err != nil {
 						return nil, b.err
 					}

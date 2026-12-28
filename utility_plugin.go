@@ -36,6 +36,9 @@ type utilityMatcher struct {
 // returned before the compiler can be used. No CSS entry point is required.
 func NewWithPlugins(config Config, plugins ...Plugin) (*Compiler, error) {
 	c := New(config)
+	if c.configErr != nil {
+		return nil, c.configErr
+	}
 	for _, plugin := range plugins {
 		if err := plugin(&PluginAPI{compiler: c}); err != nil {
 			return nil, err
@@ -271,7 +274,10 @@ func (b *buildContext) expandPluginDirectives(nodes []*Node, keyframes bool) []*
 						return nil
 					}
 					var ok bool
-					content, ok = b.applyParsedVariant(content, variant, 0)
+					content, ok = b.applyVariant(content, variant)
+					if b.err == errVariantExpansion {
+						return nil
+					}
 					if !ok {
 						b.err = fmt.Errorf("Cannot apply variant `%s`.", variants[i])
 						return nil
@@ -290,7 +296,11 @@ func (b *buildContext) expandPluginDirectives(nodes []*Node, keyframes bool) []*
 // preserving pseudo-classes and descendant rules. AddComponents is identical.
 func (api *PluginAPI) AddUtilities(nodes []*Node) error {
 	if api.compiler.config.Compatibility == Tailwind3 {
-		for _, node := range v3Flatten(nodes) {
+		flat, err := v3Flatten(nodes)
+		if err != nil {
+			return err
+		}
+		for _, node := range flat {
 			api.compiler.registerV3Rule(node, nil, true)
 		}
 		return nil

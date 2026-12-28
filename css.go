@@ -94,6 +94,7 @@ func (p *cssParser) parse() ([]*Node, error) {
 	var local [256]byte
 	buf := local[:0]
 	var brackets []byte
+	squares := 0
 	start := 0
 	add := func(n *Node) {
 		if parent == nil {
@@ -218,6 +219,11 @@ func (p *cssParser) parse() ([]*Node, error) {
 			brackets = brackets[:len(brackets)-1]
 			buf = append(buf, c)
 		default:
+			if c == '[' {
+				squares++
+			} else if c == ']' && squares > 0 {
+				squares--
+			}
 			if len(buf) == 0 {
 				if c == ' ' || c == '\t' {
 					continue
@@ -225,6 +231,9 @@ func (p *cssParser) parse() ([]*Node, error) {
 				start = i
 			}
 			buf = append(buf, c)
+		}
+		if len(brackets)+squares > maxCSSNesting {
+			return nil, p.fail(i, "CSS nesting exceeds limit")
 		}
 	}
 	if len(buf) > 0 && buf[0] == '@' {
@@ -253,6 +262,9 @@ func (p *cssParser) quoted(start int) (int, error) {
 		switch s[i] {
 		case '\\':
 			i++
+			if i+1 < len(s) && s[i] == '\r' && s[i+1] == '\n' {
+				i++
+			}
 		case s[start]:
 			return i, nil
 		case ';':
@@ -311,6 +323,9 @@ func (p *cssParser) custom(start int) (*Node, int, error) {
 			if len(stack) > 0 && stack[len(stack)-1] == c {
 				stack = stack[:len(stack)-1]
 			}
+		}
+		if len(stack) > maxCSSNesting {
+			return nil, 0, p.fail(i, "CSS nesting exceeds limit")
 		}
 		if !cssSpace(c) {
 			valueEnd = min(i+1, len(s)) - start

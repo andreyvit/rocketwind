@@ -68,7 +68,7 @@ func TestDefaultContainerBreakpoints(t *testing.T) {
 func TestThemeVariableWithMalformedReference(t *testing.T) {
 	c := New(Config{Theme: map[string]string{"--color-brand": "var(--unclosed"}})
 	css, err := c.Build([]string{"bg-brand"})
-	if err != nil || !strings.Contains(css, "--color-brand: var(--unclosed;") {
+	if err == nil || css != "" {
 		t.Fatalf("%v\n%s", err, css)
 	}
 }
@@ -76,7 +76,7 @@ func TestThemeVariableWithMalformedReference(t *testing.T) {
 func TestPluginContextsKeepFollowingNodes(t *testing.T) {
 	c, err := NewWithPlugins(Config{}, func(api *PluginAPI) error {
 		api.AddUtility("demo", []*Node{
-			{Kind: "context", Nodes: declarations("color", "red")},
+			{Kind: "context", Nodes: append(declarations("color", "red"), declarations("background", "var(--unclosed")...)},
 			{Kind: "declaration", Name: "display", Value: "flex"},
 		})
 		return nil

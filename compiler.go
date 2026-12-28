@@ -2,6 +2,8 @@ package rocketwind
 
 import (
 	"cmp"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -97,6 +99,30 @@ type Compiler struct {
 }
 
 func New(config Config) *Compiler {
+	c := newCompiler(config)
+	if c.configErr == nil && len(config.Theme) != 0 {
+		b := buildContext{compiler: c, used: map[string]bool{}}
+		for _, key := range slices.Sorted(maps.Keys(config.Theme)) {
+			value := parseValue(config.Theme[key])
+			if !b.evaluateFunctions(value, false, 0) {
+				if b.err == errThemeDepth || b.err == errThemeExpansion {
+					c.configErr = b.err
+					break
+				}
+				// An unused reference may remain unresolved until build time.
+				continue
+			}
+			if !validCSSValue(valueCSS(value)) {
+				c.configErr = fmt.Errorf("invalid CSS value for theme %q after expansion", key)
+				break
+			}
+		}
+	}
+	return c
+}
+
+// Compile validates expanded values after collecting the stylesheet's @theme rules.
+func newCompiler(config Config) *Compiler {
 	if config.Compatibility == Tailwind3 {
 		config.NoDefaultTheme = true
 	}
@@ -104,6 +130,14 @@ func New(config Config) *Compiler {
 	config.Aliases = maps.Clone(config.Aliases)
 	config.ExistingClasses = maps.Clone(config.ExistingClasses)
 	c := &Compiler{config: config, customVariants: map[string]variantDefinition{}, matchingVariants: map[string]*Variant{}}
+	for _, key := range slices.Sorted(maps.Keys(config.Theme)) {
+		if !validCSSValue(config.Theme[key]) {
+			if c.configErr == nil {
+				c.configErr = fmt.Errorf("invalid CSS value for theme %q", key)
+			}
+			delete(config.Theme, key)
+		}
+	}
 	if config.Compatibility == Tailwind3 {
 		c.v3Prefix, c.config.Prefix = config.Prefix, ""
 		c.initializeLegacyTheme()
@@ -141,6 +175,9 @@ func (c *Compiler) Build(candidates []string) (string, error) {
 }
 
 func (c *Compiler) build(candidates []string, track bool) (string, *decodedSourceMap, error) {
+	if c.configErr != nil {
+		return "", nil, c.configErr
+	}
 	if c.hasInput && c.features == 0 && c.config.Compatibility != Tailwind3 {
 		if track {
 			return c.inputCSS, c.identitySourceMap(), nil
@@ -256,6 +293,10 @@ func (b *buildContext) compileRules(candidates []string) []compiledRule {
 				}
 				nodes = b.evaluateNodes(nodes)
 				if b.err != nil {
+					// Skip unresolved candidates, but propagate unsafe expansions and limits.
+					if b.err == errThemeExpansion || b.err == errThemeDepth || errors.Is(b.err, errInvalidExpandedCSS) {
+						return false
+					}
 					b.err = nil
 					continue
 				}
@@ -277,10 +318,13 @@ func (b *buildContext) compileRules(candidates []string) []compiledRule {
 				}
 				valid := true
 				for _, variant := range variants {
-					n.Nodes, valid = b.applyParsedVariant(n.Nodes, variant, 0)
+					n.Nodes, valid = b.applyVariant(n.Nodes, variant)
 					if !valid {
 						break
 					}
+				}
+				if b.err == errVariantExpansion {
+					return false
 				}
 				if !valid {
 					continue
@@ -340,6 +384,7 @@ func (b *buildContext) compareRules(a, z compiledRule) int {
 }
 
 type buildContext struct {
+	expansion         int
 	outputAST         *[]*Node
 	track             bool
 	mappings          []cssMapping

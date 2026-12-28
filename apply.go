@@ -6,6 +6,14 @@ import (
 	"strings"
 )
 
+func applyCost(nodes []*Node) int {
+	cost := 0
+	for _, n := range nodes {
+		cost += 256 + len(n.Name) + len(n.Value) + applyCost(n.Nodes)
+	}
+	return cost
+}
+
 func (c *Compiler) resolveApplies() error {
 	b := buildContext{compiler: c, used: map[string]bool{}, inApply: true}
 	complete := map[string]bool{}
@@ -136,6 +144,10 @@ func (c *Compiler) resolveApplies() error {
 					content := r.node.Nodes
 					if c.config.Compatibility == Tailwind3 {
 						content = v3AppliedNodes(content)
+					}
+					b.expansion += applyCost(content)
+					if b.expansion > maxExpansion {
+						return nil, fmt.Errorf("@apply expansion exceeds limit")
 					}
 					if n.source != nil {
 						content = cloneNodes(content, "", false)

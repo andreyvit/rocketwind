@@ -22,7 +22,10 @@ func Compile(input string, config Config) (*Compiler, error) {
 		return nil, err
 	}
 	config.NoDefaultTheme = true
-	c := New(config)
+	c := newCompiler(config)
+	if c.configErr != nil {
+		return nil, c.configErr
+	}
 	c.features = features
 	c.breakpointVariants = nil
 	if c.config.Theme == nil {
@@ -271,7 +274,11 @@ func Compile(input string, config Config) (*Compiler, error) {
 		if !b.evaluateFunctions(value, false, 0) {
 			return nil, b.err
 		}
-		c.config.Theme[key] = valueCSS(value)
+		expanded := valueCSS(value)
+		if _, configured := config.Theme[key]; configured && !validCSSValue(expanded) {
+			return nil, fmt.Errorf("invalid CSS value for theme %q after expansion", key)
+		}
+		c.config.Theme[key] = expanded
 	}
 	if !c.themePlaced && len(config.Theme) > 0 {
 		at := 0

@@ -140,6 +140,9 @@ func Unescape(s string) string {
 		}
 		b.WriteRune(r)
 		if i < len(s) && cssSpace(s[i]) {
+			if s[i] == '\r' && i+1 < len(s) && s[i+1] == '\n' {
+				i++
+			}
 			i++
 		}
 		i--

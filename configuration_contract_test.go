@@ -341,3 +341,36 @@ func TestThemeHeaderOrder(t *testing.T) {
 		t.Fatal(css, err)
 	}
 }
+
+func TestDirectiveWhitespaceAndThemeComments(t *testing.T) {
+	c, err := Compile("@import \"tailwindcss\" source(none)\timportant;", Config{Theme: map[string]string{"--color-brand": "red /* previously theme(--missing) */"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"bg-brand"})
+	if err != nil || c.Root() == nil || !c.Root().Disabled || !strings.Contains(css, "!important") || !strings.Contains(css, "red /* previously theme(--missing) */") {
+		t.Fatal(css, err)
+	}
+	c, err = Compile("@tailwind utilities\tsource(\"my pages\");", Config{})
+	if err != nil || c.Root() == nil || c.Root().Pattern != "my pages" {
+		t.Fatal(c, err)
+	}
+}
+
+func TestEscapedCRLFMapping(t *testing.T) {
+	const input = ".a{content:'a\\\r\nb';color:red}"
+	css, m, err := OptimizeWithSourceMap(input, OptimizeOptions{}, nil)
+	if err != nil || !strings.Contains(css, "color: red") {
+		t.Fatal(css, err)
+	}
+	points, err := m.decode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range points {
+		if p.Original != nil && p.Original.Line == 2 && p.Original.Column == 3 {
+			return
+		}
+	}
+	t.Fatal(css, m.Mappings)
+}

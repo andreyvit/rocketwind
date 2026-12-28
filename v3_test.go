@@ -189,7 +189,11 @@ func normalizeV3CSS(t *testing.T, input string) string {
 		t.Fatal(err)
 	}
 	w := optimizedCSSWriter{compact: true}
-	w.write(flattenRulesMode(nodes, true), 0)
+	flat, err := flattenRulesMode(nodes, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.write(flat, 0)
 	return strings.TrimSpace(w.out.String())
 }
 

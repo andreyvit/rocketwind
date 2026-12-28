@@ -159,7 +159,10 @@ func (c *Compiler) resolveVariants() error {
 						return nil, fmt.Errorf("Cannot use `@variant` with unknown variant: %s", name)
 					}
 					var ok bool
-					content, ok = b.applyParsedVariant(content, v, 0)
+					content, ok = b.applyVariant(content, v)
+					if b.err == errVariantExpansion {
+						return nil, b.err
+					}
 					if !ok {
 						return nil, fmt.Errorf("Cannot use `@variant` with variant: %s", name)
 					}

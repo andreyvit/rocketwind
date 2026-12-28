@@ -54,6 +54,9 @@ func compileV3(input string, config Config) (*Compiler, error) {
 		return nil, err
 	}
 	c := New(config)
+	if c.configErr != nil {
+		return nil, c.configErr
+	}
 	c.hasInput, c.inputCSS, c.input = true, input, ast
 	c.features = features
 	c.root = &SourceRoot{Disabled: true}
