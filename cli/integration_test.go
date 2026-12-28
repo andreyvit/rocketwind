@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,10 @@ type integrationProcess struct {
 
 func replayIntegration(t *testing.T, fixture integrationFixture) {
 	root := t.TempDir()
+	binary := filepath.Join(root, "tailwindcss")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
 	var process *integrationProcess
 	reads := map[string]string{}
 	decode := func(raw json.RawMessage, target any) {
@@ -168,7 +173,7 @@ func replayIntegration(t *testing.T, fixture integrationFixture) {
 			if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(target, name); err != nil {
+			if err := testSymlink(t, target, name); err != nil {
 				t.Fatal(err)
 			}
 		case "exec", "spawn":
@@ -218,7 +223,7 @@ func replayIntegration(t *testing.T, fixture integrationFixture) {
 				}
 			}
 			if fixture.Name == "does not scan itself for candidates" {
-				command := exec.Command("go", "build", "-cover", "-o", filepath.Join(root, "tailwindcss"), "../cmd/rocketwind")
+				command := exec.Command("go", "build", "-cover", "-o", binary, "../cmd/rocketwind")
 				if output, err := command.CombinedOutput(); err != nil {
 					t.Fatal(err, string(output))
 				}
@@ -252,7 +257,7 @@ func replayIntegration(t *testing.T, fixture integrationFixture) {
 			} else {
 				var code int
 				if fixture.Name == "does not scan itself for candidates" {
-					command := exec.CommandContext(ctx, filepath.Join(root, "tailwindcss"), args...)
+					command := exec.CommandContext(ctx, binary, args...)
 					command.Dir, command.Stdin, command.Stdout, command.Stderr = cwd, options.Stdin, options.Stdout, options.Stderr
 					coverDir := os.Getenv("ROCKETWIND_COVERDIR")
 					if coverDir == "" {
@@ -284,11 +289,11 @@ func replayIntegration(t *testing.T, fixture integrationFixture) {
 							t.Fatal(p.stderr.String())
 						}
 					case "fails when input file does not exist":
-						if !strings.Contains(p.stderr.String(), "Specified input file `./index.css` does not exist.") {
+						if !strings.Contains(filepath.ToSlash(p.stderr.String()), "Specified input file `./index.css` does not exist.") {
 							t.Fatal(p.stderr.String())
 						}
 					case "fails when input file and output file are the same":
-						if !strings.Contains(p.stderr.String(), "Specified input file `./input.css` and output file `./input.css` are identical.") {
+						if !strings.Contains(filepath.ToSlash(p.stderr.String()), "Specified input file `./input.css` and output file `./input.css` are identical.") {
 							t.Fatal(p.stderr.String())
 						}
 					default:
@@ -506,7 +511,7 @@ func integrationWorkspace(t *testing.T, root string) {
 		if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(filepath.Dir(name), link); err != nil && !os.IsExist(err) {
+		if err := testSymlink(t, filepath.Dir(name), link); err != nil && !os.IsExist(err) {
 			t.Fatal(err)
 		}
 	}

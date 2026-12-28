@@ -261,11 +261,10 @@ func TestCanonicalizeIOFailures(t *testing.T) {
 	if terminalFile(dev) {
 		t.Fatal("null device is not a terminal")
 	}
-	t.Chdir(root)
-	if err := os.Chmod(root, 0); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(root, 0700)
+}
+
+func TestCanonicalizeUnavailableWorkingDirectory(t *testing.T) {
+	unavailableWorkingDirectory(t)
 	var out, stderr bytes.Buffer
 	if code := Run(context.Background(), []string{"canonicalize", "flex"}, Options{Stdout: &out, Stderr: &stderr}); code != 1 || stderr.Len() == 0 {
 		t.Fatal(code, stderr.String())

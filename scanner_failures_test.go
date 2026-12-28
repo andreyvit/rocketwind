@@ -1,12 +1,14 @@
 package rocketwind
 
 import (
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"slices"
+	"syscall"
 	"testing"
 )
 
@@ -44,8 +46,11 @@ func TestScannerDisappearingEntries(t *testing.T) {
 func TestScannerBrokenLinksAndSpecialFiles(t *testing.T) {
 	root := scannerTestRoot(t)
 	t.Chdir(root)
-	if err := os.Symlink(filepath.Join(root, "absent.html"), filepath.Join(root, "broken.html")); err != nil {
+	if err := testSymlink(t, filepath.Join(root, "absent.html"), filepath.Join(root, "broken.html")); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix socket file semantics")
 	}
 	listener, err := net.Listen("unix", "socket.html")
 	if err != nil {
@@ -70,7 +75,7 @@ func TestScannerPathRemovedAfterStat(t *testing.T) {
 			remove := root
 			if link {
 				remove = filepath.Join(root, "link.html")
-				if err := os.Symlink(target, remove); err != nil {
+				if err := testSymlink(t, target, remove); err != nil {
 					t.Fatal(err)
 				}
 				source.Pattern = "link.html"
@@ -116,7 +121,7 @@ func TestWatchSymlinkRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := filepath.Join(root, "link")
-	if err := os.Symlink(target, link); err != nil {
+	if err := testSymlink(t, target, link); err != nil {
 		t.Fatal(err)
 	}
 	s := NewScanner([]Source{{Base: root, Pattern: "**/*"}})
@@ -157,6 +162,15 @@ func scannerTestRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func testSymlink(t *testing.T, target, link string) error {
+	t.Helper()
+	err := os.Symlink(target, link)
+	if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+		t.Skip("Windows symlink privilege unavailable")
+	}
+	return err
 }
 
 func TestAbsoluteScanPattern(t *testing.T) {

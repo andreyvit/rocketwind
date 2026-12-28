@@ -237,11 +237,11 @@ func TestDiagnosticBoundaries(t *testing.T) {
 	if got := relativePath(filepath.Dir(root), root, false); got != ".." {
 		t.Fatal(got)
 	}
-	t.Chdir(root)
-	if err := os.Chmod(root, 0); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(root, 0700)
+}
+
+func TestRelativePathUnavailableWorkingDirectory(t *testing.T) {
+	unavailableWorkingDirectory(t)
+	root := t.TempDir()
 	if got := relativePath("a", root, false); got != "a" {
 		t.Fatal(got)
 	}

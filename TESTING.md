@@ -16,7 +16,7 @@ python3 scripts/check-coverage.py
 
 The coverage script includes the real CLI subprocess. It requires **100% of
 statements across all Go packages**, with no source exclusions. The current
-checkpoint covers 12,742 of 12,742 statements. Generated registrations are
+checkpoint covers 13,278 of 13,278 statements. Generated registrations are
 source-derived data; they do not look up expected CSS by candidate name.
 
 ## Tailwind 4
@@ -97,7 +97,7 @@ ROCKETWIND_REGENERATE_DFA=1 go test -run '^TestGeneratedLegacyExtractorDFA$'
 go test -run '^$' -fuzz '^FuzzLegacyExtractorDFA$' -fuzztime=3m
 ```
 
-The generated tables are checked by ordinary tests on Go 1.25 and 1.27.
+The generated tables are checked by ordinary tests on Go 1.25, 1.26 and 1.27.
 Large scans check serial/concurrent equality, incremental updates, disappearing
 disk files and custom-filesystem errors. Theme tests check that temporary caches
 preserve ordered overrides and never share mutable values with plugin callbacks.

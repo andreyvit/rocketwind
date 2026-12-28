@@ -74,7 +74,7 @@ func TestVirtualFilesystemIgnoresHostSymlinks(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "other"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(root, "other"), filepath.Join(root, "assets")); err != nil {
+	if err := testSymlink(t, filepath.Join(root, "other"), filepath.Join(root, "assets")); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)

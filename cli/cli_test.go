@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -182,7 +184,7 @@ func TestOutputPreservesSymlinksAndPermissions(t *testing.T) {
 	if err := os.Chmod(actual, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(actual, link); err != nil {
+	if err := testSymlink(t, actual, link); err != nil {
 		t.Fatal(err)
 	}
 	if err := outputFile(link, "new"); err != nil {
@@ -197,7 +199,7 @@ func TestOutputPreservesSymlinksAndPermissions(t *testing.T) {
 		t.Fatal("output symlink replaced", err)
 	}
 	info, err = os.Stat(actual)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatal("permissions changed", err)
 	}
 	if err := os.Remove(actual); err != nil {
@@ -266,11 +268,13 @@ func TestOutputProtectsInputs(t *testing.T) {
 	for name, data := range files {
 		write(t, root, name, data)
 	}
-	if err := os.Symlink("card.css", filepath.Join(root, "alias.css")); err != nil {
-		t.Fatal(err)
-	}
 	for _, output := range []string{"input.css", "card.css", "config.json", "exclude.css", "alias.css"} {
 		t.Run(output, func(t *testing.T) {
+			if output == "alias.css" {
+				if err := testSymlink(t, "card.css", filepath.Join(root, output)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			var stderr bytes.Buffer
 			args := []string{"--cwd", root, "-i", "input.css", "--exclude", "exclude.css", "--config", "config.json", "--map=output.map", "-o", output}
 			if code := Run(context.Background(), args, Options{Stdout: io.Discard, Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "output file") || !strings.Contains(stderr.String(), output) {
@@ -281,7 +285,7 @@ func TestOutputProtectsInputs(t *testing.T) {
 					t.Fatalf("%s: %q, %v", name, got, err)
 				}
 			}
-			if _, err := os.Readlink(filepath.Join(root, "alias.css")); err != nil {
+			if _, err := os.Readlink(filepath.Join(root, output)); output == "alias.css" && err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -312,7 +316,7 @@ func TestWatchRechecksDestinationSymlinks(t *testing.T) {
 			write(t, root, "index.html", `<div class="flex"></div>`)
 			write(t, root, "original", "")
 			link := filepath.Join(root, tc.link)
-			if err := os.Symlink("original", link); err != nil {
+			if err := testSymlink(t, "original", link); err != nil {
 				t.Fatal(err)
 			}
 			read := func(name string) string {
@@ -340,7 +344,7 @@ func TestWatchRechecksDestinationSymlinks(t *testing.T) {
 			if err := os.Remove(link); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(tc.target, link); err != nil {
+			if err := testSymlink(t, tc.target, link); err != nil {
 				t.Fatal(err)
 			}
 			write(t, root, "index.html", `<div class="flex grid"></div>`)
@@ -352,6 +356,15 @@ func TestWatchRechecksDestinationSymlinks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func testSymlink(t *testing.T, target, link string) error {
+	t.Helper()
+	err := os.Symlink(target, link)
+	if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+		t.Skip("Windows symlink privilege unavailable")
+	}
+	return err
 }
 
 func TestLiteralSourceDestinations(t *testing.T) {
@@ -386,7 +399,7 @@ func TestMissingDestinationsWithSharedParent(t *testing.T) {
 	if err := os.Mkdir(dist, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(dist, filepath.Join(root, "public")); err != nil {
+	if err := testSymlink(t, dist, filepath.Join(root, "public")); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"app.css", "nested/app.css"} {
@@ -423,16 +436,16 @@ func TestDanglingDestinations(t *testing.T) {
 	if err := os.Mkdir(dist, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(dist, filepath.Join(root, "public")); err != nil {
+	if err := testSymlink(t, dist, filepath.Join(root, "public")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("public", filepath.Join(root, "alias")); err != nil {
+	if err := testSymlink(t, "public", filepath.Join(root, "alias")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(dist); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("./target.css", filepath.Join(root, "dangling.css")); err != nil {
+	if err := testSymlink(t, "./target.css", filepath.Join(root, "dangling.css")); err != nil {
 		t.Fatal(err)
 	}
 	for _, pair := range [][2]string{{"public/app.css", "dist/app.css"}, {"dangling.css", "target.css"}, {"alias/app.css", "dist/app.css"}} {
@@ -452,13 +465,13 @@ func TestRelativeDanglingLinkBelowSymlink(t *testing.T) {
 	if err := os.MkdirAll(deep, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(deep, filepath.Join(root, "public")); err != nil {
+	if err := testSymlink(t, deep, filepath.Join(root, "public")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("../target.css", filepath.Join(deep, "app.css")); err != nil {
+	if err := testSymlink(t, "../target.css", filepath.Join(deep, "app.css")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("public/../target.css", filepath.Join(root, "app.css")); err != nil {
+	if err := testSymlink(t, "public/../target.css", filepath.Join(root, "app.css")); err != nil {
 		t.Fatal(err)
 	}
 	for _, output := range []string{"public/app.css", "app.css"} {

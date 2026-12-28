@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -81,14 +82,9 @@ func TestOutputFailuresPreservePriorCSS(t *testing.T) {
 }
 
 func TestCompilerUnavailableWorkingDirectory(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	if err := os.Chmod(root, 0); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(root, 0700)
+	want := unavailableWorkingDirectory(t)
 	var stderr bytes.Buffer
-	if code := Run(context.Background(), []string{"--cwd", "."}, Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "permission denied") {
+	if code := Run(context.Background(), []string{"--cwd", "."}, Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), want) {
 		t.Fatalf("%d %s", code, stderr.String())
 	}
 }
@@ -114,4 +110,25 @@ func TestDiagnosticsAcrossVolumes(t *testing.T) {
 	if got := displayRelativePath(path, "", errors.New("different volumes"), false); got != path {
 		t.Fatalf("lost original path: %q", got)
 	}
+}
+
+func unavailableWorkingDirectory(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Chdir(root)
+	switch runtime.GOOS {
+	case "windows":
+		t.Skip("Windows locks the working directory")
+	case "linux":
+		// Linux can still resolve a directory without search permission.
+		if err := os.Remove(root); err != nil {
+			t.Fatal(err)
+		}
+		return "no such file or directory"
+	}
+	if err := os.Chmod(root, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(root, 0700) })
+	return "permission denied"
 }

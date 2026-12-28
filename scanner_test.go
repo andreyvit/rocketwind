@@ -53,9 +53,9 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 	}
 	var failures []any
 	count := 0
-	for index, tt := range cases {
+	run := func(t *testing.T, index int, tt scannerFixture) {
 		root := t.TempDir()
-		root, err = filepath.EvalSymlinks(root)
+		root, err := filepath.EvalSymlinks(root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,15 +64,21 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 			pairs = append(pairs, "$ROOT"+strconv.Itoa(i), filepath.Join(root, strconv.Itoa(i)))
 		}
 		replace := strings.NewReplacer(pairs...)
-		var reverse []string
+		var quoted, reverse []string
 		for i := 0; i < len(pairs); i += 2 {
-			reverse = append(reverse, pairs[i+1], pairs[i])
+			encoded, err := json.Marshal(pairs[i+1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			escaped := string(encoded[1 : len(encoded)-1])
+			quoted = append(quoted, pairs[i], escaped)
+			reverse = append(reverse, escaped, pairs[i])
 		}
+		args := strings.NewReplacer(quoted...)
 		normalize := strings.NewReplacer(reverse...)
 		var scanner *Scanner
 		var previous []scannerFixtureFile
 		for stepIndex, step := range tt.Steps {
-			count++
 			state := tt.States[step.State]
 			applyScannerState(t, replace, previous, state)
 			previous = state
@@ -80,7 +86,7 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 			switch step.Method {
 			case "prepare_sources":
 				var sources []Source
-				decodeScannerArg(t, replace, step.Args, &sources)
+				decodeScannerArg(t, args, step.Args, &sources)
 				prepared, _ := prepareScanSources(sources)
 				items := []any{}
 				for _, source := range prepared {
@@ -89,16 +95,16 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 				got = items
 			case "normalize_source":
 				var source Source
-				decodeScannerArg(t, replace, step.Args, &source)
+				decodeScannerArg(t, args, step.Args, &source)
 				v := normalizeScanSource(source)
 				got = map[string]any{"base": v.base, "pattern": v.pattern, "negated": source.Negated}
 			case "posix_path":
 				var input string
-				decodeScannerArg(t, replace, step.Args, &input)
+				decodeScannerArg(t, args, step.Args, &input)
 				got = filepath.ToSlash(input)
 			case "new":
 				var sources []Source
-				decodeScannerArg(t, replace, step.Args, &sources)
+				decodeScannerArg(t, args, step.Args, &sources)
 				scanner = NewScanner(sources)
 			case "scan":
 				got = scanner.Scan()
@@ -109,7 +115,7 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 			case "globs", "normalized_sources", "optimize_globs":
 				var globs []Glob
 				if step.Method == "optimize_globs" {
-					decodeScannerArg(t, replace, step.Args, &globs)
+					decodeScannerArg(t, args, step.Args, &globs)
 					globs = optimizeScanGlobs(globs)
 				} else if step.Method == "globs" {
 					globs = scanner.Globs()
@@ -123,7 +129,7 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 				got = items
 			case "scan_content":
 				var inputs []struct{ File, Content, Extension string }
-				decodeScannerArg(t, replace, step.Args, &inputs)
+				decodeScannerArg(t, args, step.Args, &inputs)
 				var content []Content
 				for _, v := range inputs {
 					content = append(content, Content{Path: v.File, Text: v.Content, Extension: v.Extension})
@@ -131,7 +137,7 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 				got = scanner.ScanContent(content)
 			case "positions":
 				var input struct{ File, Content, Extension string }
-				decodeScannerArg(t, replace, step.Args, &input)
+				decodeScannerArg(t, args, step.Args, &input)
 				items := []any{}
 				for _, v := range scanner.Positions(Content{Path: input.File, Text: input.Content, Extension: input.Extension}) {
 					items = append(items, []any{v.Value, v.Start})
@@ -144,7 +150,14 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 			if string(encoded) == "null" && step.Method != "new" {
 				encoded = []byte("[]")
 			}
-			if err := json.Unmarshal([]byte(normalize.Replace(string(encoded))), &got); err != nil {
+			result := normalize.Replace(string(encoded))
+			if runtime.GOOS == "windows" {
+				switch step.Method {
+				case "prepare_sources", "normalize_source", "files", "scanned_files", "globs", "normalized_sources", "optimize_globs":
+					result = strings.ReplaceAll(result, `\\`, "/")
+				}
+			}
+			if err := json.Unmarshal([]byte(result), &got); err != nil {
 				t.Fatal(err)
 			}
 			var want any
@@ -155,6 +168,10 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 				failures = append(failures, map[string]any{"index": index, "step": stepIndex, "test": tt.Test, "method": step.Method, "got": got, "want": want})
 			}
 		}
+	}
+	for index, tt := range cases {
+		count += len(tt.Steps)
+		t.Run(strconv.Itoa(index), func(t *testing.T) { run(t, index, tt) })
 	}
 	if count != calls {
 		t.Fatalf("got %d calls, want %d", count, calls)
@@ -201,7 +218,7 @@ func applyScannerState(t *testing.T, replace *strings.Replacer, previous, curren
 			err = os.MkdirAll(name, 0755)
 		case "link":
 			os.Remove(name)
-			err = os.Symlink(replace.Replace(file.Target), name)
+			err = testSymlink(t, replace.Replace(file.Target), name)
 		case "file":
 			data := []byte(file.Content)
 			if file.Bytes != nil {
