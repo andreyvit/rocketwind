@@ -47,6 +47,7 @@ type Config struct {
 }
 
 type Compiler struct {
+	configErr             error
 	v3ConfigSources       []legacyConfigSource
 	v3Prefix              string
 	v3Layer, v3NextOrder  int

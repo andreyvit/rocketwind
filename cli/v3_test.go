@@ -41,3 +41,25 @@ func TestTailwind3CLI(t *testing.T) {
 		t.Fatal("duplicated excluded helper")
 	}
 }
+
+func TestTailwind3Banners(t *testing.T) {
+	for _, flags := range [][]string{nil, {"--optimize"}, {"--minify"}, {"--map"}, {"--minify", "--map"}} {
+		for _, base := range []bool{false, true} {
+			input := "@tailwind utilities;"
+			want := 0
+			if base {
+				input = "@tailwind base; " + input
+				want = 1
+			}
+			args := append([]string{"--compat=3", "--cwd", t.TempDir(), "-i", "-", "--classes", "flex"}, flags...)
+			var out, stderr bytes.Buffer
+			if code := Run(context.Background(), args, Options{Stdin: strings.NewReader(input), Stdout: &out, Stderr: &stderr}); code != 0 {
+				t.Fatal(args, code, stderr.String())
+			}
+			css := out.String()
+			if strings.Contains(css, "v4.3.4") || strings.Count(css, "tailwindcss v") != want || strings.Count(css, strings.TrimSpace(rocketwind.Tailwind3Banner)) != want || !strings.Contains(css, ".flex") {
+				t.Fatalf("%v base=%v: %.300s", flags, base, css)
+			}
+		}
+	}
+}

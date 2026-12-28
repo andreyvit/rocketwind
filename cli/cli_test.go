@@ -288,6 +288,18 @@ func TestOutputProtectsInputs(t *testing.T) {
 	}
 }
 
+func TestKnownScanReportsPluginFailure(t *testing.T) {
+	var out, stderr bytes.Buffer
+	modules := map[string]rocketwind.Module{"custom": {Plugin: func(api *rocketwind.PluginAPI) error {
+		return api.MatchUtility(rocketwind.Utility{Name: "boom", Values: []rocketwind.NamedValue{{Name: "x", Value: "x"}}, CompileWithError: func(string, string) ([]*rocketwind.Node, error) { return nil, errors.New("boom failed") }})
+	}}}
+	args := []string{"scan", "--known", "--cwd", t.TempDir(), "-i", "-", "--classes", "flex boom-x p-4"}
+	code := Run(context.Background(), args, Options{Stdin: strings.NewReader(`@plugin "custom"; @tailwind utilities;`), Modules: modules, Stdout: &out, Stderr: &stderr})
+	if code == 0 || !strings.Contains(stderr.String(), "boom failed") || out.Len() != 0 {
+		t.Fatal(code, stderr.String(), out.String())
+	}
+}
+
 func TestWatchRechecksDestinationSymlinks(t *testing.T) {
 	for _, tc := range []struct{ link, target, other string }{
 		{"out.css", "input.css", "out.map"},

@@ -136,3 +136,10 @@ func FuzzCSSParser(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string) { ParseCSS(s, "fuzz.css") })
 }
+
+func TestOptimizePreservesOnlyLicenseComments(t *testing.T) {
+	got, err := Optimize("/* !important disabled */"+Tailwind3Banner, OptimizeOptions{})
+	if err != nil || got != Tailwind3Banner {
+		t.Fatalf("%q, %v", got, err)
+	}
+}

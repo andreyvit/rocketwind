@@ -12,6 +12,24 @@ import (
 //go:embed data/v3/preflight.css
 var v3Preflight string
 
+const (
+	// Tailwind4Banner is the license comment for Tailwind 4 output.
+	Tailwind4Banner = "/*! tailwindcss v4.3.4 | MIT License | https://tailwindcss.com */\n"
+	tailwind3Notice = "\n! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com\n"
+	// Tailwind3Banner is the license comment included in the Tailwind 3 base layer.
+	Tailwind3Banner = "/*" + tailwind3Notice + "*/\n"
+)
+
+// Banner returns the license comment to put before Build's output. It is empty
+// for Tailwind 3, whose base layer already includes one, and for CSS passed
+// through unchanged.
+func (c *Compiler) Banner() string {
+	if c.config.Compatibility == Tailwind3 || c.hasInput && c.features == 0 {
+		return ""
+	}
+	return Tailwind4Banner
+}
+
 func v3Ordered(nodes []*Node, order int) []*Node {
 	return append([]*Node{{Kind: "v3-order", Value: strconv.Itoa(order)}}, nodes...)
 }
@@ -114,7 +132,7 @@ func compileV3(input string, config Config) (*Compiler, error) {
 				// The embedded, source-controlled preflight is valid CSS.
 				base, _ := ParseCSS(v3Preflight, "")
 				result = append(result, c.v3BaseDefaults()...)
-				result = append(result, &Node{Kind: "comment", Value: "\n! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com\n"})
+				result = append(result, &Node{Kind: "comment", Value: tailwind3Notice})
 				result = append(result, base...)
 				for _, layer := range c.pluginBase {
 					result = append(result, layer.Nodes...)

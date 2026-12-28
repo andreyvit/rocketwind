@@ -195,3 +195,53 @@ func TestUpstreamClassOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestKnownCandidates(t *testing.T) {
+	c, err := Compile(`@import "tailwindcss"; @source inline("grid unknown-inline"); @source not inline("block");`, Config{ExistingClasses: ClassSet{"hidden": {}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.KnownCandidates([]string{"p-4", "flex", "unknown", "hidden", "block", "flex", ""})
+	if err != nil || !slices.Equal(got, []string{"flex", "grid", "p-4"}) {
+		t.Fatal(got, err)
+	}
+
+	failure := errors.New("plugin failed")
+	c, err = NewWithPlugins(Config{}, func(api *PluginAPI) error {
+		return api.MatchUtility(Utility{Name: "boom", Values: []NamedValue{{"x", "x"}}, CompileWithError: func(string, string) ([]*Node, error) { return nil, failure }})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.KnownCandidates([]string{"flex", "boom-x", "p-4"}); got != nil || !errors.Is(err, failure) {
+		t.Fatal(got, err)
+	}
+}
+
+func TestCompilerBanner(t *testing.T) {
+	if Tailwind4Banner != "/*! tailwindcss v4.3.4 | MIT License | https://tailwindcss.com */\n" ||
+		Tailwind3Banner != "/*\n! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com\n*/\n" {
+		t.Fatal(Tailwind4Banner, Tailwind3Banner)
+	}
+	if got := New(Config{}).Banner(); got != Tailwind4Banner {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct {
+		input  string
+		config Config
+		want   string
+	}{
+		{`@import "tailwindcss";`, Config{}, Tailwind4Banner},
+		{`.a { color: red }`, Config{}, ""},
+		{`@tailwind base;`, Config{Compatibility: Tailwind3}, ""},
+		{`@tailwind utilities;`, Config{Compatibility: Tailwind3}, ""},
+	} {
+		c, err := Compile(tc.input, tc.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Banner(); got != tc.want {
+			t.Errorf("%s: %q", tc.input, got)
+		}
+	}
+}

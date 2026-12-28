@@ -270,7 +270,6 @@ func build(ctx context.Context, f flags, options Options) error {
 	written := false
 	optimizer := optimizationCache{options: rocketwind.OptimizeOptions{Minify: f.minify, From: f.output}}
 	var banner bannerCache
-	var features rocketwind.Features
 	compile := func() error {
 		deps := map[string]stamp{}
 		dependency := func(path string) { deps[path] = fileStamp(path) }
@@ -364,7 +363,6 @@ func build(ctx context.Context, f flags, options Options) error {
 		}
 		compiler = compiled
 		builder = compiled.NewBuilder()
-		features = compiled.Features()
 		scanner = rocketwind.NewScanner(sources, rocketwind.ScannerOptions{Base: base, Compatibility: f.compatibility})
 		dependencies = deps
 		protected = named
@@ -376,16 +374,14 @@ func build(ctx context.Context, f flags, options Options) error {
 		var css, rawMap string
 		var err error
 		if f.scan {
-			names := compiler.Candidates(classes)
+			var names []string
 			if f.known {
-				order := compiler.ClassOrder(names)
-				valid := names[:0]
-				for i, name := range names {
-					if order[i] >= 0 {
-						valid = append(valid, name)
-					}
+				names, err = compiler.KnownCandidates(classes)
+				if err != nil {
+					return err
 				}
-				names = valid
+			} else {
+				names = compiler.Candidates(classes)
 			}
 			if len(names) > 0 {
 				css = strings.Join(names, "\n") + "\n"
@@ -393,8 +389,8 @@ func build(ctx context.Context, f flags, options Options) error {
 		} else if f.inlineMap || f.sourceMap != "" {
 			var sourceMap *rocketwind.SourceMap
 			css, sourceMap, err = builder.BuildWithSourceMap(classes)
-			if err == nil && features != 0 {
-				css, sourceMap = banner.run(css, sourceMap)
+			if err == nil {
+				css, sourceMap = banner.run(compiler.Banner(), css, sourceMap)
 			}
 			if err == nil && (f.minify || f.optimize) {
 				css, sourceMap, err = optimizer.run(css, sourceMap)
@@ -416,8 +412,8 @@ func build(ctx context.Context, f flags, options Options) error {
 			}
 		} else {
 			css, err = builder.Build(classes)
-			if err == nil && features != 0 {
-				css, _ = banner.run(css, nil)
+			if err == nil {
+				css, _ = banner.run(compiler.Banner(), css, nil)
 			}
 			if err == nil && (f.minify || f.optimize) {
 				css, _, err = optimizer.run(css, nil)

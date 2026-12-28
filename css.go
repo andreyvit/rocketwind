@@ -134,8 +134,9 @@ func (p *cssParser) parse() ([]*Node, error) {
 				return nil, p.fail(i, "Unterminated comment")
 			}
 			end += i + 4
-			if i+2 < len(input) && input[i+2] == '!' {
-				licenses = append(licenses, p.span(&Node{Kind: "comment", Value: input[i+2 : end-2]}, i, end))
+			comment := input[i+2 : end-2]
+			if strings.HasPrefix(comment, "!") || p.optimize && comment == tailwind3Notice {
+				licenses = append(licenses, p.span(&Node{Kind: "comment", Value: comment}, i, end))
 			}
 			if p.optimize && len(buf) > 0 {
 				buf = append(buf, '/', '*', '*', '/')

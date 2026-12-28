@@ -85,6 +85,27 @@ func (builder *Builder) Reset() {
 	builder.built = false
 }
 
+// KnownCandidates returns the sorted, unique names from Candidates that
+// generate rules. It reports configuration and plugin errors. It drops
+// --variable references, so pass the full scan results to [Compiler.Build].
+func (c *Compiler) KnownCandidates(classes []string) ([]string, error) {
+	if c.configErr != nil {
+		return nil, c.configErr
+	}
+	names := c.Candidates(classes)
+	order, err := c.classOrder(names)
+	if err != nil {
+		return nil, err
+	}
+	known := names[:0]
+	for i, name := range names {
+		if order[i] >= 0 {
+			known = append(known, name)
+		}
+	}
+	return known, nil
+}
+
 // ClassOrder returns each class's position in Tailwind's generated rule order.
 // Unknown classes have order -1. Duplicates receive the same position. Existing
 // stylesheet exclusions do not affect ordering.
