@@ -5,7 +5,6 @@ package rocketwind
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 )
 
 // Node is a CSS rule, at-rule, declaration or preserved license comment.
@@ -230,7 +229,13 @@ func (p *cssParser) parse() ([]*Node, error) {
 				}
 				start = i
 			}
-			buf = append(buf, c)
+			// Copy ordinary identifier runs without repeating delimiter checks.
+			end := i + 1
+			for end < len(input) && (asciiLetter(input[end]) || digit(input[end]) || input[end] == '-') {
+				end++
+			}
+			buf = append(buf, input[i:end]...)
+			i = end - 1
 		}
 		if len(brackets)+squares > maxCSSNesting {
 			return nil, p.fail(i, "CSS nesting exceeds limit")
@@ -371,6 +376,8 @@ func cssDeclaration(s string, valueEnd int) *Node {
 	if strings.HasSuffix(value, "!important") && !isEscaped(value, bang) {
 		n.Value = trimCSSValue(value[:bang])
 		n.Important = true
+	} else if valueEnd == len(s) {
+		n.Value = value
 	} else {
 		n.Value = trimCSSValue(s[i+1:])
 	}
@@ -378,8 +385,13 @@ func cssDeclaration(s string, valueEnd int) *Node {
 }
 
 func trimCSSValue(s string) string {
-	s = strings.TrimLeftFunc(s, func(r rune) bool { return r < utf8.RuneSelf && cssSpace(byte(r)) })
-	trimmed := strings.TrimRightFunc(s, func(r rune) bool { return r < utf8.RuneSelf && cssSpace(byte(r)) })
+	for len(s) > 0 && cssSpace(s[0]) {
+		s = s[1:]
+	}
+	trimmed := s
+	for len(trimmed) > 0 && cssSpace(trimmed[len(trimmed)-1]) {
+		trimmed = trimmed[:len(trimmed)-1]
+	}
 	if len(trimmed) < len(s) && isEscaped(s, len(trimmed)) {
 		return s[:len(trimmed)+1]
 	}

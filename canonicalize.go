@@ -162,6 +162,10 @@ func (k *Canonicalizer) canonicalCandidate(raw string) string {
 			candidate.Important = false
 			candidate.Variants = nil
 			result = k.canonicalCandidate(k.print(candidate))
+			if important && k.compiler.config.Compatibility == Tailwind3 {
+				result = "!" + result
+				important = false
+			}
 			if len(variants) > 0 {
 				if p := k.compiler.config.Prefix; p != "" {
 					result = strings.TrimPrefix(result, p+":")

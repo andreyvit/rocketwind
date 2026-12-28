@@ -147,3 +147,32 @@ func TestOptimizeSourceMap(t *testing.T) {
 		t.Fatalf("unmapped: %#v, %v", m, err)
 	}
 }
+
+func TestAnonymousLayerParity(t *testing.T) {
+	const input = "@layer { .a { color: red; } .c { color: green; } } @layer { .b { color: blue; } }"
+	for _, extra := range []string{"", " @tailwind utilities;"} {
+		c, err := Compile(input+extra, Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		css, err := c.Build(nil)
+		want := 2
+		if extra != "" {
+			want = 1
+		}
+		if err != nil || strings.Count(css, "@layer") != want {
+			t.Fatalf("%s %v", css, err)
+		}
+	}
+	css, err := Optimize(input, OptimizeOptions{})
+	if err != nil || strings.Count(css, "@layer") != 2 || strings.Index(css, ".c") > strings.LastIndex(css, "@layer") {
+		t.Fatalf("%s %v", css, err)
+	}
+}
+
+func TestCommentedAnonymousLayers(t *testing.T) {
+	css, err := Optimize("@layer /* a */ { .a { color: red; } .c { color: green; } } @layer /* b */ { .b { color: blue; } }", OptimizeOptions{})
+	if err != nil || strings.Count(css, "@layer") != 2 || strings.Index(css, ".c") > strings.LastIndex(css, "@layer") {
+		t.Fatal(css, err)
+	}
+}

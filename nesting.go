@@ -13,6 +13,10 @@ type selectorFrame struct {
 }
 
 func flattenRulesMode(input []*Node, lowerAll bool) ([]*Node, error) {
+	// The optimizer replaces each prelude comment with an empty comment.
+	anonymousLayer := func(n *Node) bool {
+		return lowerAll && n.Name == "@layer" && strings.TrimSpace(strings.ReplaceAll(n.Value, "/**/", "")) == ""
+	}
 	remaining := int64(maxExpansion)
 	var err error
 	// Each parent copy also needs a parsed selector tree. Reserve space
@@ -29,6 +33,9 @@ func flattenRulesMode(input []*Node, lowerAll bool) ([]*Node, error) {
 	var result []*Node
 	var selectors []selectorFrame
 	var atRules []*Node
+	// Tailwind compilation coalesces anonymous layers. Its optimizer preserves
+	// each block, grouping only siblings from the same source layer.
+	anonymous := map[*Node]*Node{}
 	var source string
 	var group *[]*Node
 	seenProperties := map[string]bool{}
@@ -45,7 +52,9 @@ func flattenRulesMode(input []*Node, lowerAll bool) ([]*Node, error) {
 		}
 		return found
 	}
-	scan(input)
+	if !lowerAll {
+		scan(input)
+	}
 	emit := func(node *Node) {
 		if !lowerAll && node.Kind == "declaration" && node.Name == "--tw-sort" {
 			return
@@ -82,7 +91,7 @@ func flattenRulesMode(input []*Node, lowerAll bool) ([]*Node, error) {
 				break
 			}
 			last := (*target)[len(*target)-1]
-			if last.Kind != "at-rule" || last.Name != at.Name || last.Value != at.Value {
+			if last.Kind != "at-rule" || last.Name != at.Name || last.Value != at.Value || anonymousLayer(at) && anonymous[at] != last {
 				break
 			}
 			offset++
@@ -110,6 +119,9 @@ func flattenRulesMode(input []*Node, lowerAll bool) ([]*Node, error) {
 		}
 		for i := len(atRules) - 1; i >= offset; i-- {
 			wrapper := *atRules[i]
+			if anonymousLayer(&wrapper) {
+				anonymous[atRules[i]] = &wrapper
+			}
 			if root != nil {
 				wrapper.Nodes = []*Node{root}
 			} else {

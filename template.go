@@ -226,6 +226,11 @@ func (c *Compiler) Prepare(classes string, options TemplateOptions) (*Template, 
 		}
 		for candidate := range c.Parse(word) {
 			candidate.Raw = raw
+			// Prepare the application order once for utilities and class lists.
+			if c.config.Compatibility == Tailwind3 && len(candidate.Variants) > 1 {
+				candidate.Variants = slices.Clone(candidate.Variants)
+				slices.Reverse(candidate.Variants)
+			}
 			entry.candidates = append(entry.candidates, candidate)
 		}
 		if len(entry.candidates) == 0 {
@@ -518,7 +523,7 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 					return nil, fmt.Errorf("invalid variant in %q", entry.raw)
 				}
 			}
-			result = append(result, nodes...)
+			result = b.appendTemplateNodes(result, nodes, entry.variants)
 			continue
 		}
 		accepted := false
@@ -571,6 +576,9 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 			}
 			accepted = accepted || len(groups) > 0
 			for _, nodes := range groups {
+				if b.compiler.config.Compatibility == Tailwind3 {
+					nodes = v3FilterRules(nodes)
+				}
 				nodes = b.evaluateNodes(nodes)
 				if candidate.Important || b.compiler.config.Important {
 					nodes = cloneNodes(nodes, "", true)
@@ -585,7 +593,7 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 						return nil, fmt.Errorf("invalid variant in %q", entry.raw)
 					}
 				}
-				result = append(result, nodes...)
+				result = b.appendTemplateNodes(result, nodes, candidate.Variants)
 			}
 		}
 		if !accepted {
@@ -593,6 +601,20 @@ func (b *buildContext) renderTemplate(t *Template, resolve ResolveFunc, stack []
 		}
 	}
 	return result, b.err
+}
+
+// Keep variant scope on each template entry so v3Flatten can move pseudo-elements
+// after substituting the caller's selector. Utility nodes can be shared.
+func (b *buildContext) appendTemplateNodes(dst, nodes []*Node, variants []*CandidateVariant) []*Node {
+	if b.compiler.config.Compatibility != Tailwind3 || len(variants) == 0 {
+		return append(dst, nodes...)
+	}
+	for _, n := range nodes {
+		copy := *n
+		copy.variant = true
+		dst = append(dst, &copy)
+	}
+	return dst
 }
 
 // Try named values before literals, independently for the value and modifier.
