@@ -216,22 +216,39 @@ func build(ctx context.Context, f flags, options Options) error {
 	for i := range f.exclude {
 		f.exclude[i] = resolve(f.exclude[i])
 	}
-	if f.sourceMap != "" {
-		for _, name := range append([]string{f.input, f.output, f.config}, f.exclude...) {
-			if samePath(f.sourceMap, name) {
-				return fmt.Errorf("source map file %q must differ from CSS and configuration files", f.sourceMap)
-			}
-		}
-	}
 	if f.input != "" && f.input != "-" {
-		info, err := os.Stat(f.input)
-		if err != nil {
+		if _, err := os.Stat(f.input); err != nil {
 			return fmt.Errorf("Specified input file `%s` does not exist.", relativePath(f.input, base, true))
 		}
-		outInfo, _ := os.Stat(f.output)
-		if f.input == f.output || outInfo != nil && os.SameFile(info, outInfo) {
-			return fmt.Errorf("Specified input file `%s` and output file `%s` are identical.", relativePath(f.input, base, true), relativePath(f.output, base, true))
+	}
+	inputs := append([]string{f.input, f.config}, f.exclude...)
+	checkDestinations := func(inputs []string, deps map[string]stamp) error {
+		if samePath(f.sourceMap, f.output) {
+			return fmt.Errorf("source map file %q must differ from CSS output", f.sourceMap)
 		}
+		for _, name := range inputs {
+			if samePath(f.output, name) {
+				if name == f.input {
+					return fmt.Errorf("Specified input file `%s` and output file `%s` are identical.", relativePath(f.input, base, true), relativePath(f.output, base, true))
+				}
+				return fmt.Errorf("output file %q would overwrite %q", f.output, name)
+			}
+			if samePath(f.sourceMap, name) {
+				return fmt.Errorf("source map file %q would overwrite %q", f.sourceMap, name)
+			}
+		}
+		for name := range deps {
+			if samePath(f.output, name) {
+				return fmt.Errorf("output file %q would overwrite an input dependency %q", f.output, name)
+			}
+			if samePath(f.sourceMap, name) {
+				return fmt.Errorf("source map file %q would overwrite an input dependency", f.sourceMap)
+			}
+		}
+		return nil
+	}
+	if err := checkDestinations(inputs, nil); err != nil {
+		return err
 	}
 	input := `@import "tailwindcss";`
 	if f.compatibility == rocketwind.Tailwind3 {
@@ -248,6 +265,7 @@ func build(ctx context.Context, f flags, options Options) error {
 	var builder *rocketwind.Builder
 	var scanner *rocketwind.Scanner
 	dependencies := map[string]stamp{}
+	var protected []string
 	var lastCSS, lastMap string
 	written := false
 	optimizer := optimizationCache{options: rocketwind.OptimizeOptions{Minify: f.minify, From: f.output}}
@@ -293,11 +311,6 @@ func build(ctx context.Context, f flags, options Options) error {
 		if err != nil {
 			return err
 		}
-		for name := range deps {
-			if samePath(f.sourceMap, name) {
-				return fmt.Errorf("source map file %q would overwrite an input dependency", f.sourceMap)
-			}
-		}
 		var sources []rocketwind.Source
 		root := compiled.Root()
 		if len(f.content) > 0 {
@@ -323,6 +336,21 @@ func build(ctx context.Context, f flags, options Options) error {
 		if f.compatibility != rocketwind.Tailwind3 || len(f.content) == 0 {
 			sources = append(sources, compiled.Sources()...)
 		}
+		// Protect explicitly named inputs before excluding outputs from globs.
+		named := inputs[:len(inputs):len(inputs)]
+		for _, source := range sources {
+			if source.Negated || strings.ContainsAny(source.Pattern, "*?{") {
+				continue
+			}
+			name := source.Pattern
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(source.Base, name)
+			}
+			named = append(named, name)
+		}
+		if err := checkDestinations(named, deps); err != nil {
+			return err
+		}
 		for _, output := range []string{f.output, f.sourceMap} {
 			if output != "" && output != "-" {
 				sources = append(sources, rocketwind.Source{Base: filepath.Dir(output), Pattern: filepath.Base(output), Negated: true})
@@ -339,6 +367,7 @@ func build(ctx context.Context, f flags, options Options) error {
 		features = compiled.Features()
 		scanner = rocketwind.NewScanner(sources, rocketwind.ScannerOptions{Base: base, Compatibility: f.compatibility})
 		dependencies = deps
+		protected = named
 		return nil
 	}
 	emit := func() error {
@@ -399,6 +428,10 @@ func build(ctx context.Context, f flags, options Options) error {
 		}
 		if written && css == lastCSS && rawMap == lastMap {
 			return nil
+		}
+		// A watch destination can be retargeted without changing any dependency.
+		if err := checkDestinations(protected, dependencies); err != nil {
+			return err
 		}
 		if f.sourceMap != "" && (!written || rawMap != lastMap) {
 			if err := outputFile(f.sourceMap, rawMap); err != nil {
@@ -482,7 +515,61 @@ func samePath(a, b string) bool {
 	}
 	ai, ae := os.Stat(a)
 	bi, be := os.Stat(b)
+	if os.IsNotExist(ae) && os.IsNotExist(be) {
+		ap, at := resolvedDestination(a)
+		bp, bt := resolvedDestination(b)
+		// On macOS EvalSymlinks can preserve different spellings of one directory.
+		ai, ae = os.Stat(ap)
+		bi, be = os.Stat(bp)
+		return at == bt && (ap == bp || ae == nil && be == nil && os.SameFile(ai, bi))
+	}
 	return ae == nil && be == nil && os.SameFile(ai, bi)
+}
+
+// Resolve each link before interpreting the next "..". EvalSymlinks alone
+// cannot follow a dangling link to a destination that does not exist yet.
+func resolvedDestination(name string) (prefix, tail string) {
+	parts := func(path string) []string {
+		return strings.FieldsFunc(path[len(filepath.VolumeName(path)):], func(r rune) bool {
+			return r == '/' || r == filepath.Separator
+		})
+	}
+	cur := filepath.VolumeName(name) + string(filepath.Separator)
+	pending := parts(name)
+	hops := 0
+	for len(pending) > 0 {
+		part := pending[0]
+		pending = pending[1:]
+		switch part {
+		case ".":
+			continue
+		case "..":
+			cur = filepath.Dir(cur)
+			continue
+		}
+		next := filepath.Join(cur, part)
+		if info, err := os.Lstat(next); err == nil && info.Mode()&os.ModeSymlink != 0 && hops < 40 {
+			if target, err := os.Readlink(next); err == nil {
+				hops++
+				if filepath.IsAbs(target) {
+					cur = filepath.VolumeName(target) + string(filepath.Separator)
+				}
+				pending = append(parts(target), pending...)
+				continue
+			}
+		}
+		cur = next
+	}
+	// Normalize the existing prefix (including Windows short names). Keep
+	// the missing tail separate so we can compare parents by file identity.
+	for cur != filepath.Dir(cur) {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return real, tail
+		}
+		tail = filepath.Join(filepath.Base(cur), tail)
+		cur = filepath.Dir(cur)
+	}
+	return cur, tail
 }
 
 func outputFile(name, css string) error {

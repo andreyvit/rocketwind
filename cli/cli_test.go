@@ -123,6 +123,12 @@ func TestWatchRebuildsContentAndDependencies(t *testing.T) {
 		t.Fatal("existing grid emitted")
 	}
 	before := read()
+	write(t, root, "input.css", `@import "./out.css";`)
+	await(t, func() bool { return strings.Contains(stderr.String(), "would overwrite an input dependency") })
+	if read() != before {
+		t.Fatal("new import replaced prior CSS")
+	}
+	write(t, root, "input.css", `@import "./theme.css"; @tailwind utilities;`)
 	write(t, root, "theme.css", `@theme {color:red}`)
 	await(t, func() bool { return strings.Contains(stderr.String(), "@theme") })
 	if read() != before {
@@ -245,5 +251,228 @@ func await(t *testing.T, condition func() bool) {
 			t.Fatal("timed out waiting for rebuild")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestOutputProtectsInputs(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"input.css":   `@import "./card.css"; @tailwind utilities;`,
+		"card.css":    ".card { color: red }\n",
+		"config.json": "{}\n",
+		"exclude.css": ".flex { display: flex }\n",
+		"output.map":  "old map",
+	}
+	for name, data := range files {
+		write(t, root, name, data)
+	}
+	if err := os.Symlink("card.css", filepath.Join(root, "alias.css")); err != nil {
+		t.Fatal(err)
+	}
+	for _, output := range []string{"input.css", "card.css", "config.json", "exclude.css", "alias.css"} {
+		t.Run(output, func(t *testing.T) {
+			var stderr bytes.Buffer
+			args := []string{"--cwd", root, "-i", "input.css", "--exclude", "exclude.css", "--config", "config.json", "--map=output.map", "-o", output}
+			if code := Run(context.Background(), args, Options{Stdout: io.Discard, Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "output file") || !strings.Contains(stderr.String(), output) {
+				t.Fatal(code, stderr.String())
+			}
+			for name, want := range files {
+				if got, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(got) != want {
+					t.Fatalf("%s: %q, %v", name, got, err)
+				}
+			}
+			if _, err := os.Readlink(filepath.Join(root, "alias.css")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestWatchRechecksDestinationSymlinks(t *testing.T) {
+	for _, tc := range []struct{ link, target, other string }{
+		{"out.css", "input.css", "out.map"},
+		{"out.map", "theme.css", "out.css"},
+	} {
+		t.Run(tc.link, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "input.css", `@import "./theme.css"; @tailwind utilities;`)
+			write(t, root, "theme.css", `@theme { --color-brand: red; }`)
+			write(t, root, "index.html", `<div class="flex"></div>`)
+			write(t, root, "original", "")
+			link := filepath.Join(root, tc.link)
+			if err := os.Symlink("original", link); err != nil {
+				t.Fatal(err)
+			}
+			read := func(name string) string {
+				data, err := os.ReadFile(filepath.Join(root, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(data)
+			}
+			target := read(tc.target)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			var stderr lockedBuffer
+			done := make(chan int, 1)
+			go func() {
+				done <- Run(ctx, []string{"--cwd", root, "-i", "input.css", "-o", "out.css", "--map=out.map", "--content=*.html", "--watch=always", "--poll=10"}, Options{Stdout: io.Discard, Stderr: &stderr})
+			}()
+			defer func() {
+				cancel()
+				if code := <-done; code != 0 {
+					t.Error(code, stderr.String())
+				}
+			}()
+			await(t, func() bool { return strings.Contains(stderr.String(), "Done in") })
+			other := read(tc.other)
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(tc.target, link); err != nil {
+				t.Fatal(err)
+			}
+			write(t, root, "index.html", `<div class="flex grid"></div>`)
+			await(t, func() bool {
+				return strings.Contains(stderr.String(), tc.link) && strings.Count(stderr.String(), "Done in") >= 2
+			})
+			if read(tc.target) != target || read(tc.other) != other {
+				t.Fatal("watch wrote files after a destination became an input", stderr.String())
+			}
+		})
+	}
+}
+
+func TestLiteralSourceDestinations(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "page.html", "flex")
+	write(t, root, "input.css", `@tailwind utilities; @source "page.html";`)
+	for _, args := range [][]string{
+		{"scan", "--content", "page.html", "-o", "page.html"},
+		{"--content", filepath.Join(root, "page.html"), "--map=page.html"},
+		{"-i", "input.css", "-o", "page.html"},
+		{"-i", "input.css", "--map=page.html"},
+	} {
+		var stderr bytes.Buffer
+		if code := Run(context.Background(), append(args, "--cwd", root), Options{Stdout: io.Discard, Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "overwrite") {
+			t.Fatal(args, code, stderr.String())
+		}
+		if data, err := os.ReadFile(filepath.Join(root, "page.html")); err != nil || string(data) != "flex" {
+			t.Fatal(string(data), err)
+		}
+	}
+	for _, glob := range []string{"*.html", "**/*"} {
+		var stderr bytes.Buffer
+		if code := Run(context.Background(), []string{"scan", "--cwd", root, "--content", glob, "-o", "out.html"}, Options{Stderr: &stderr}); code != 0 {
+			t.Fatal(glob, stderr.String())
+		}
+	}
+}
+
+func TestMissingDestinationsWithSharedParent(t *testing.T) {
+	root := t.TempDir()
+	dist := filepath.Join(root, "dist")
+	if err := os.Mkdir(dist, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dist, filepath.Join(root, "public")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"app.css", "nested/app.css"} {
+		var stderr bytes.Buffer
+		if code := Run(context.Background(), []string{"--cwd", root, "-o", "dist/" + name, "--map=public/" + name}, Options{Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "must differ") {
+			t.Fatal(code, stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(dist, name)); !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if samePath("left", "right") {
+		t.Fatal("distinct paths")
+	}
+}
+
+func TestBracketedLiteralDestination(t *testing.T) {
+	root := t.TempDir()
+	const page = "pages/[id]/page.html"
+	write(t, root, page, "flex")
+	var stderr bytes.Buffer
+	if code := Run(context.Background(), []string{"scan", "--cwd", root, "--content", page, "-o", page}, Options{Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "overwrite") {
+		t.Fatal(code, stderr.String())
+	}
+	if data, err := os.ReadFile(filepath.Join(root, page)); err != nil || string(data) != "flex" {
+		t.Fatal(string(data), err)
+	}
+}
+
+func TestDanglingDestinations(t *testing.T) {
+	root := t.TempDir()
+	// Windows determines the link type from the target at creation.
+	dist := filepath.Join(root, "dist")
+	if err := os.Mkdir(dist, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dist, filepath.Join(root, "public")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("public", filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dist); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("./target.css", filepath.Join(root, "dangling.css")); err != nil {
+		t.Fatal(err)
+	}
+	for _, pair := range [][2]string{{"public/app.css", "dist/app.css"}, {"dangling.css", "target.css"}, {"alias/app.css", "dist/app.css"}} {
+		var stderr bytes.Buffer
+		if code := Run(context.Background(), []string{"--cwd", root, "-o", pair[0], "--map=" + pair[1]}, Options{Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "must differ") {
+			t.Fatal(pair, code, stderr.String())
+		}
+		if _, err := os.Stat(filepath.Join(root, pair[1])); !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRelativeDanglingLinkBelowSymlink(t *testing.T) {
+	root := t.TempDir()
+	deep := filepath.Join(root, "real", "deep")
+	if err := os.MkdirAll(deep, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(deep, filepath.Join(root, "public")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../target.css", filepath.Join(deep, "app.css")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("public/../target.css", filepath.Join(root, "app.css")); err != nil {
+		t.Fatal(err)
+	}
+	for _, output := range []string{"public/app.css", "app.css"} {
+		var stderr bytes.Buffer
+		if code := Run(context.Background(), []string{"--cwd", root, "-o", output, "--map=real/target.css"}, Options{Stderr: &stderr}); code == 0 || !strings.Contains(stderr.String(), "must differ") {
+			t.Fatal(output, code, stderr.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "real", "target.css")); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestMissingDestinationParentCase(t *testing.T) {
+	root := t.TempDir()
+	dist, alias := filepath.Join(root, "dist"), filepath.Join(root, "Dist")
+	if err := os.Mkdir(dist, 0755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.Stat(alias)
+	want := err == nil && os.SameFile(info, other)
+	if got := samePath(filepath.Join(dist, "app.css"), filepath.Join(alias, "app.css")); got != want {
+		t.Fatalf("samePath = %v, want %v", got, want)
 	}
 }
