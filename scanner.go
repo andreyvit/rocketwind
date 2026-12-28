@@ -52,13 +52,17 @@ func NewScanner(sources []Source, options ...ScannerOptions) *Scanner {
 // NewScanner combines the stylesheet's @source directives with its automatic
 // source root. Base is the default search directory; source(none) disables it.
 func (c *Compiler) NewScanner(base string) *Scanner {
+	return NewScanner(c.scanSources(base), ScannerOptions{Base: base, Compatibility: c.config.Compatibility})
+}
+
+func (c *Compiler) scanSources(base string) []Source {
 	var sources []Source
 	if c.root == nil {
 		sources = append(sources, Source{Base: base, Pattern: "**/*"})
 	} else if !c.root.Disabled {
 		sources = append(sources, Source{Base: c.root.Base, Pattern: c.root.Pattern})
 	}
-	return NewScanner(append(sources, c.sources...), ScannerOptions{Base: base, Compatibility: c.config.Compatibility})
+	return append(sources, c.sources...)
 }
 
 // Scan discovers files, reads additions and changes, and returns all candidates.
@@ -247,6 +251,7 @@ func (s *Scanner) discover(read bool) []Content {
 			delete(s.mtimes, name)
 		}
 	}
+	s.scanned = slices.Grow(s.scanned, len(changed))
 	for _, content := range changed {
 		s.scanned = append(s.scanned, content.Path)
 	}

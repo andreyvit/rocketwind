@@ -128,8 +128,13 @@ func scanRelative(base, name string) (string, bool) {
 	if name == base {
 		return "", true
 	}
-	if len(name) > len(base) && strings.HasPrefix(name, base) && (base == string(filepath.Separator) || name[len(base)] == filepath.Separator) {
-		return filepath.ToSlash(strings.TrimPrefix(name[len(base):], string(filepath.Separator))), true
+	if rest, ok := strings.CutPrefix(name, base); ok {
+		if base[len(base)-1] == '/' || base[len(base)-1] == filepath.Separator {
+			return filepath.ToSlash(rest), true
+		}
+		if rest[0] == '/' || rest[0] == filepath.Separator {
+			return filepath.ToSlash(rest[1:]), true
+		}
 	}
 	return "", false
 }

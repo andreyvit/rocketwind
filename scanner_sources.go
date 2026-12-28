@@ -163,6 +163,10 @@ func prepareScanSources(input []Source, cwd ...string) ([]scannedSource, []scanI
 			sources = append(sources, normalizeScanSource(source, cwd...))
 		}
 	}
+	return scanSourceRules(sources)
+}
+
+func scanSourceRules(sources []scannedSource) ([]scannedSource, []scanIgnore) {
 	sources = restrictScanSources(sources)
 	var rules []scanIgnore
 	emit := func(base, pattern string, fileOnly bool) {
