@@ -62,7 +62,7 @@ func Compile(input string, config Config) (*Compiler, error) {
 				case "@media":
 					var unknown []string
 					ref := reference
-					for part := range Segments(n.Value, ' ') {
+					for part := range classWords(n.Value) {
 						switch {
 						case part == "reference":
 							ref = true
@@ -257,12 +257,34 @@ func Compile(input string, config Config) (*Compiler, error) {
 		return nil, err
 	}
 	b := buildContext{compiler: c, used: map[string]bool{}}
+	if len(config.Theme) > 0 {
+		for _, key := range slices.Sorted(maps.Keys(config.Theme)) {
+			if _, ordered := c.themeFlags[key]; !ordered {
+				if _, present := c.config.Theme[key]; present {
+					c.themeOrder = append(c.themeOrder, key)
+				}
+			}
+		}
+	}
 	for _, key := range c.themeOrder {
 		value := parseValue(c.config.Theme[key])
 		if !b.evaluateFunctions(value, false, 0) {
 			return nil, b.err
 		}
 		c.config.Theme[key] = valueCSS(value)
+	}
+	if !c.themePlaced && len(config.Theme) > 0 {
+		at := 0
+		for at < len(c.input) {
+			n := c.input[at]
+			if n.Kind != "comment" && !strings.EqualFold(n.Name, "@charset") && !strings.EqualFold(n.Name, "@import") &&
+				!strings.EqualFold(n.Name, "@namespace") && !(strings.EqualFold(n.Name, "@layer") && len(n.Nodes) == 0) {
+				break
+			}
+			at++
+		}
+		c.input = slices.Insert(c.input, at, &Node{Kind: "theme"})
+		c.themePlaced = true
 	}
 	c.input = b.evaluateNodes(c.input)
 	c.features |= b.features

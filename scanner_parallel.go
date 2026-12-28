@@ -53,6 +53,8 @@ func (s *Scanner) scanDisk(contents []Content, batch *scanBatch) {
 		read := <-readers[i%count]
 		if read.ok {
 			s.addText(read.text, content.Extension, true, nil, batch)
+		} else {
+			delete(s.mtimes, content.Path)
 		}
 	}
 }

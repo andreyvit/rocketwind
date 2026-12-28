@@ -11,7 +11,7 @@ import (
 // Globs returns watch patterns for new files. Watch Files as well to cover
 // existing files in directories, such as public, that mix inputs and outputs.
 func (s *Scanner) Globs() []Glob {
-	s.discover()
+	s.discover(false)
 	var result []Glob
 	for _, source := range s.sources {
 		switch source.kind {

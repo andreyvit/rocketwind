@@ -273,3 +273,71 @@ func TestThemeOverwriteEvaluatesOnce(t *testing.T) {
 		t.Fatalf("%v\n%s", err, css)
 	}
 }
+
+func TestStandaloneAnimations(t *testing.T) {
+	p, err := NewWithPlugins(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*Compiler{New(Config{}), p} {
+		for _, name := range []string{"spin", "ping", "pulse", "bounce"} {
+			css, err := c.Build([]string{"animate-" + name})
+			if err != nil || strings.Count(css, "@keyframes ") != 1 || !strings.Contains(css, "@keyframes "+name) {
+				t.Fatal(css, err)
+			}
+		}
+	}
+	if len(New(Config{NoDefaultTheme: true}).keyframes) != 0 {
+		t.Fatal("unexpected keyframes")
+	}
+}
+
+func TestCompiledConfigTheme(t *testing.T) {
+	for _, input := range []string{`@import "tailwindcss";`, `@tailwind utilities;`, `@charset "UTF-8"; @tailwind utilities;`, `@theme {--color-z: green;} @tailwind utilities;`} {
+		c, err := Compile(input, Config{Theme: map[string]string{"--color-brand": "red", "--color-red-500": "blue"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		classes := []string{"bg-brand", "text-red-500"}
+		if strings.Contains(input, "--color-z") {
+			classes = append(classes, "border-z")
+		}
+		tmpl, err := c.Prepare(strings.Join(classes, " "), TemplateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(css string, err error) {
+			if err != nil || !strings.Contains(css, ":root, :host") || strings.Count(css, "--color-brand: red") != 1 || strings.Count(css, "--color-red-500: blue") != 1 || strings.Index(css, "--color-z: green") > strings.Index(css, "--color-brand: red") {
+				t.Fatal(input, css, err)
+			}
+		}
+		check(c.Build(classes))
+		check(c.NewBuilder().Build(classes))
+		check(tmpl.CSS(".card", nil))
+	}
+}
+
+func TestCompiledThemeAfterImports(t *testing.T) {
+	c, err := Compile(`@layer base, utilities; @import url("base.css"); @tailwind utilities;`, Config{Theme: map[string]string{"--color-brand": "red"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"bg-brand"})
+	_, after, ok := strings.Cut(css, `@import url("base.css");`)
+	if err != nil || !ok || !strings.Contains(after, ":root, :host {\n  --color-brand: red;\n}") {
+		t.Fatal(css, err)
+	}
+}
+
+func TestThemeHeaderOrder(t *testing.T) {
+	const input = `@CHARSET "UTF-8"; @LAYER base, utilities; @IMPORT url("base.css"); @namespace svg url("http://www.w3.org/2000/svg"); @tailwind utilities;`
+	c, err := Compile(input, Config{Theme: map[string]string{"--color-brand": "red"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := c.Build([]string{"bg-brand"})
+	_, after, ok := strings.Cut(css, `@namespace svg url("http://www.w3.org/2000/svg");`)
+	if err != nil || !ok || !strings.Contains(after, ":root, :host") || !strings.Contains(css, `@IMPORT url("base.css");`) {
+		t.Fatal(css, err)
+	}
+}

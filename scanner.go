@@ -66,7 +66,7 @@ func (s *Scanner) Scan() []string {
 	s.discovered = false
 	s.scanned = nil
 	batch := scanBatch{scanner: s}
-	s.scanDisk(s.discover(), &batch)
+	s.scanDisk(s.discover(true), &batch)
 	batch.finish()
 	return s.sortedCandidates()
 }
@@ -122,6 +122,7 @@ func (s *Scanner) ScanContent(contents []Content) []string {
 func (s *Scanner) addContent(content Content, cssOnly bool, added *[]string, batch *scanBatch) {
 	text, ok := readScanContent(content)
 	if !ok {
+		delete(s.mtimes, content.Path)
 		return
 	}
 	s.addText(text, content.Extension, cssOnly, added, batch)
@@ -194,7 +195,7 @@ func (s *Scanner) Positions(content Content) []Extracted {
 	return result
 }
 
-func (s *Scanner) Files() []string        { s.discover(); return slices.Sorted(maps.Keys(s.files)) }
+func (s *Scanner) Files() []string        { s.discover(false); return slices.Sorted(maps.Keys(s.files)) }
 func (s *Scanner) ScannedFiles() []string { return slices.Clone(s.scanned) }
 func (s *Scanner) Sources() []Glob {
 	var result []Glob
@@ -210,7 +211,7 @@ func (s *Scanner) Sources() []Glob {
 	return result
 }
 
-func (s *Scanner) discover() []Content {
+func (s *Scanner) discover(read bool) []Content {
 	if s.discovered {
 		return nil
 	}
@@ -231,6 +232,9 @@ func (s *Scanner) discover() []Content {
 		s.files[canonical] = true
 		ext := strings.TrimPrefix(filepath.Ext(name), ".")
 		s.extensions[ext] = true
+		if !read {
+			return
+		}
 		previous, exists := s.mtimes[name]
 		s.mtimes[name] = info.ModTime()
 		if exists && previous.Equal(info.ModTime()) {

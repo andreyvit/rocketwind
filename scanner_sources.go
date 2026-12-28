@@ -48,14 +48,18 @@ type scannedSource struct {
 }
 
 func normalizeScanSource(source Source, cwd ...string) scannedSource {
-	base, err := filepath.EvalSymlinks(source.Base)
-	if err != nil {
-		return scannedSource{base: source.Base, pattern: source.Pattern, kind: "pattern", glob: newScanGlob(source.Pattern)}
-	}
-	base, _ = filepath.Abs(base)
 	pattern := filepath.ToSlash(source.Pattern)
-	if strings.HasPrefix(pattern, "/") {
-		base = string(filepath.Separator)
+	var base string
+	if filepath.IsAbs(pattern) || strings.HasPrefix(pattern, "/") {
+		volume := filepath.VolumeName(pattern)
+		base = volume + string(filepath.Separator)
+		pattern = pattern[len(volume):]
+	} else {
+		resolved, err := filepath.EvalSymlinks(source.Base)
+		if err != nil {
+			return scannedSource{base: source.Base, pattern: source.Pattern, kind: "pattern", glob: newScanGlob(source.Pattern)}
+		}
+		base, _ = filepath.Abs(resolved)
 	}
 	parts := strings.Split(pattern, "/")
 	var dynamic []string

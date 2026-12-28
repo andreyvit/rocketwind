@@ -404,3 +404,71 @@ func BenchmarkScannerColdSourceTree(b *testing.B) {
 		})
 	}
 }
+
+func TestScanInventoryAndRetry(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "page.html")
+	if err := os.WriteFile(name, []byte("flex"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, inventory := range []func(*Scanner){func(s *Scanner) { s.Files() }, func(s *Scanner) { s.Globs() }} {
+		s := NewScanner([]Source{{Base: dir, Pattern: "**/*"}})
+		inventory(s)
+		if got := s.Scan(); !slices.Contains(got, "flex") {
+			t.Fatal(got)
+		}
+	}
+	s := NewScanner([]Source{{Base: dir, Pattern: "**/*"}})
+	changed := s.discover(true)
+	if err := os.Rename(name, name+".bak"); err != nil {
+		t.Fatal(err)
+	}
+	batch := scanBatch{scanner: s}
+	s.scanDisk(changed, &batch)
+	batch.finish()
+	if err := os.Rename(name+".bak", name); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Scan(); !slices.Contains(got, "flex") {
+		t.Fatal(got)
+	}
+	t.Chdir(t.TempDir())
+	if scanIgnoredSource(".", ".") {
+		t.Fatal("unexpected ignored source")
+	}
+}
+
+func TestSourceLimits(t *testing.T) {
+	for _, input := range []string{"@source inline(", "@tailwind utilities source(", "@tailwind utilities\tsource(", `@source inline("flex"`, `@tailwind utilities source("src"`} {
+		if _, err := Compile(input, Config{}); err == nil {
+			t.Fatal(input)
+		}
+	}
+	for _, pattern := range []string{"{1..3000000}", strings.Repeat("{a,b}", 20), strings.Repeat("{x}", 101), "{1..1500000}"} {
+		if _, err := Expand(pattern); err == nil {
+			t.Fatal(pattern)
+		}
+	}
+	c := New(Config{})
+	c.expansion = maxExpansion - 24
+	node := &Node{Value: `inline("flex")`}
+	if err := c.addSource(node); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.addSource(node); err == nil {
+		t.Fatal("budget reset")
+	}
+}
+
+func TestNegatedSourceWhitespace(t *testing.T) {
+	c, err := Compile("@source not\t\"page.html\";", Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Sources(); len(got) != 1 || !got[0].Negated || got[0].Pattern != "page.html" {
+		t.Fatal(got)
+	}
+}

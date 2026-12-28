@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -22,6 +23,13 @@ func TestScannerDisappearingEntries(t *testing.T) {
 	s.walk(func(name, canonical string, info os.FileInfo) {
 		if info.IsDir() {
 			return
+		}
+		// Windows caches directory entry metadata. Verify that a vanished
+		// entry cannot be read even if it still reaches the visitor.
+		if _, err := os.ReadFile(name); os.IsNotExist(err) {
+			return
+		} else if err != nil {
+			t.Fatal(err)
 		}
 		visited = append(visited, filepath.Base(name))
 		if err := os.Remove(filepath.Join(root, "b.html")); err != nil {
@@ -149,4 +157,24 @@ func scannerTestRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func TestAbsoluteScanPattern(t *testing.T) {
+	root := scannerTestRoot(t)
+	src := normalizeScanSource(Source{Base: filepath.Join(root, "missing"), Pattern: filepath.Join(root, "*.html")})
+	if src.base != root || src.pattern != "/*.html" {
+		t.Fatal(src.base, src.pattern)
+	}
+}
+
+func TestWindowsAbsoluteScanPatterns(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows volume paths")
+	}
+	for _, pattern := range []string{`C:/views/*.html`, `C:\views\*.html`, `//server/share/*.html`, `\\server\share\*.html`} {
+		src := normalizeScanSource(Source{Base: t.TempDir(), Pattern: pattern})
+		if src.base != filepath.Dir(pattern) || src.pattern != "/*.html" {
+			t.Fatal(pattern, src.base, src.pattern)
+		}
+	}
 }

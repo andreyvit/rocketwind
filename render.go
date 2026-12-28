@@ -131,24 +131,26 @@ func (b *buildContext) render(nodes []*Node) string {
 				markAnimation(b.themeValue(key))
 			}
 		}
-		keys := slices.Sorted(maps.Keys(b.used))
-		if len(b.compiler.themeOrder) > 0 {
-			keys = b.compiler.themeOrder
-		}
 		seen := make(map[string]bool)
-		for _, key := range keys {
-			if seen[key] || !b.used[key] || b.themeValue(key) == "initial" || strings.Contains(b.compiler.themeFlags[key], "reference") {
-				continue
+		emitTheme := func(keys []string) {
+			for _, key := range keys {
+				if seen[key] || !b.used[key] || b.themeValue(key) == "initial" || strings.Contains(b.compiler.themeFlags[key], "reference") {
+					continue
+				}
+				seen[key] = true
+				name := key
+				if p := b.compiler.config.Prefix; p != "" {
+					name = "--" + p + "-" + key[2:]
+				}
+				themeNodes = append(themeNodes, withLocation(&Node{Kind: "declaration", Name: Escape(name), Value: b.themeValue(key)}, b.compiler.themeSources[key]))
+				if strings.HasPrefix(key, "--animate-") {
+					markAnimation(b.themeValue(key))
+				}
 			}
-			seen[key] = true
-			name := key
-			if p := b.compiler.config.Prefix; p != "" {
-				name = "--" + p + "-" + key[2:]
-			}
-			themeNodes = append(themeNodes, withLocation(&Node{Kind: "declaration", Name: Escape(name), Value: b.themeValue(key)}, b.compiler.themeSources[key]))
-			if strings.HasPrefix(key, "--animate-") {
-				markAnimation(b.themeValue(key))
-			}
+		}
+		emitTheme(b.compiler.themeOrder)
+		if len(seen) < len(b.used) {
+			emitTheme(slices.Sorted(maps.Keys(b.used)))
 		}
 	}
 	for _, frame := range b.compiler.keyframes {

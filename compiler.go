@@ -73,6 +73,7 @@ type Compiler struct {
 	pluginBase            []*Node
 	sources               []Source
 	inlineCandidates      []string
+	expansion             expansionBudget
 	excludedCandidates    map[string]bool
 	matchingVariants      map[string]*Variant
 	matchingUtilities     map[string][]*utilityMatcher
@@ -106,6 +107,8 @@ func New(config Config) *Compiler {
 		c.v3Prefix, c.config.Prefix = config.Prefix, ""
 		c.initializeLegacyTheme()
 		_ = c.resolveAllLegacyTheme() // The generated default theme has no cycles.
+	} else if !config.NoDefaultTheme {
+		c.keyframes = slices.Clip(builtinKeyframes)
 	}
 	for _, variant := range config.Variants {
 		c.addVariant(variant)
