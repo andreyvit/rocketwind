@@ -107,7 +107,7 @@ func optimizeScanGlobsWithStat(input []Glob, stat func(string) (os.FileInfo, err
 				static, pattern = pattern[:last], pattern[last+1:]
 			}
 		}
-		if filepath.IsAbs(static) {
+		if filepath.IsAbs(static) || strings.HasPrefix(static, "/") {
 			base = static
 		} else {
 			base = filepath.Join(base, static)
