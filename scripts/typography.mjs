@@ -22,7 +22,7 @@ function object(value) {
   if (typeof value === 'object') return 'ConfigObject{'+Object.entries(value).map(([k,v])=>`{${q(k)},${object(v)}}`).join(',')+'}'
   return q(value)
 }
-let go = '// Code generated from @tailwindcss/typography v0.5.20 by scripts/typography.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/plugins/typography/LICENSE.\npackage rocketwind\n\nvar typographyTheme = '+object(styles)+'\n'
+let go = '// Code generated from @tailwindcss/typography v0.5.20 by scripts/typography.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/plugins/typography/LICENSE.\n\npackage rocketwind\n\nvar typographyTheme = '+object(styles)+'\n'
 fs.writeFileSync('typography_generated.go',go)
 const target = 'testdata/plugins/typography'
 fs.mkdirSync(target,{recursive:true})

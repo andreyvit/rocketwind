@@ -78,7 +78,7 @@ function bareKind(code) {
   }
   throw new Error('unhandled bare-value implementation: '+code)
 }
-let go = '// Code generated from Tailwind CSS v4.3.4 by scripts/registry.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\npackage rocketwind\n\n'
+let go = '// Code generated from Tailwind CSS v4.3.4 by scripts/registry.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\n\npackage rocketwind\n\n'
 go+='var builtinStatic = map[string][]*Node{\n'
 for (const [name,nodes] of Object.entries(result.static)) go+=q(name)+':'+nodesGo(nodes)+',\n'
 go+='}\n\nvar builtinFunctional = map[string][]utilityDefinition{\n'

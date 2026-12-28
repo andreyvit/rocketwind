@@ -1,5 +1,6 @@
 // Code generated from Tailwind CSS v4.3.4 by scripts/registry.mjs; DO NOT EDIT.
 // Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.
+
 package rocketwind
 
 var builtinStatic = map[string][]*Node{

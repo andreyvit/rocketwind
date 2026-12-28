@@ -10,7 +10,7 @@ const file=require.resolve('tailwindcss/lib/lib/defaultExtractor'),mod=new Modul
 mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file))
 mod._compile(fs.readFileSync(file,'utf8')+'\nexports.patterns=buildRegExps;',file)
 const patterns=[...mod.exports.patterns({tailwindConfig:{prefix:'',separator:':'}})].map(r=>r.source)
-fs.writeFileSync('v3_extract_generated.go','// Code generated from Tailwind CSS v3.4.17 defaultExtractor; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\npackage rocketwind\n\nvar v3ExtractPatterns = []string{'+patterns.map(JSON.stringify).join(',')+'}\n')
+fs.writeFileSync('v3_extract_generated.go','// Code generated from Tailwind CSS v3.4.17 defaultExtractor; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\n\npackage rocketwind\n\nvar v3ExtractPatterns = []string{'+patterns.map(JSON.stringify).join(',')+'}\n')
 const tests=[],fixtures=[];let before=()=>{},name=''
 const test=(title,fn)=>tests.push([title,fn])
 test.each=cases=>(title,fn)=>cases.forEach((args,i)=>test(title.replace('%#',i),()=>fn(...args)))

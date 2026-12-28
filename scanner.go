@@ -199,6 +199,7 @@ func (s *Scanner) Positions(content Content) []Extracted {
 	return result
 }
 
+// Files returns sorted paths to discovered source files, even before [Scanner.Scan].
 func (s *Scanner) Files() []string        { s.discover(false); return slices.Sorted(maps.Keys(s.files)) }
 func (s *Scanner) ScannedFiles() []string { return slices.Clone(s.scanned) }
 func (s *Scanner) Sources() []Glob {

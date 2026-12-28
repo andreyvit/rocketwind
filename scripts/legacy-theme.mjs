@@ -26,6 +26,6 @@ function emit(value,key='') {
 }
 // createCompatConfig intentionally takes its palette only from CSS.
 defaults.colors=()=>({'\u0000theme:color':true})
-let code='// Code generated from Tailwind CSS v4.3.4 by scripts/legacy-theme.mjs; DO NOT EDIT.\n// MIT license: testdata/upstream/LICENSE.\npackage rocketwind\n\nvar legacyThemeDefaults = '+emit(defaults)+'\n'
+let code='// Code generated from Tailwind CSS v4.3.4 by scripts/legacy-theme.mjs; DO NOT EDIT.\n// MIT license: testdata/upstream/LICENSE.\n\npackage rocketwind\n\nvar legacyThemeDefaults = '+emit(defaults)+'\n'
 fs.writeFileSync('legacy_theme_generated.go',code)
 console.log(`Extracted ${Object.keys(defaults).length} legacy theme namespaces`)

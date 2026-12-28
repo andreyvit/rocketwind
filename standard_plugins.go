@@ -1,5 +1,6 @@
 // Standard plugin behavior follows the pinned Tailwind Labs sources.
 // MIT licenses and source revisions are in testdata/plugins/.
+
 package rocketwind
 
 import (

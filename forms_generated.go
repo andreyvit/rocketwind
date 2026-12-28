@@ -1,5 +1,6 @@
 // Code generated from @tailwindcss/forms v0.5.11 by scripts/forms.mjs; DO NOT EDIT.
 // Copyright Tailwind Labs. MIT license: testdata/plugins/forms/LICENSE.
+
 package rocketwind
 
 var formsRules = []formsRule{

@@ -31,6 +31,8 @@ type Config struct {
 	LoadModule     ModuleLoader
 	Important      bool
 	// Theme contains CSS theme variables, for example --color-brand: #663399.
+	// Values are checked for balanced CSS syntax and declaration boundaries.
+	// With New, Build, Prepare, Render and KnownCandidates report validation errors.
 	Theme map[string]string
 	// NoDefaultTheme starts with an empty theme, like @tailwind utilities alone.
 	NoDefaultTheme bool
@@ -39,7 +41,7 @@ type Config struct {
 	Prefix      string
 	// InternalVariablePrefix isolates Tailwind's reserved --tw-* properties
 	// without changing class names or application-owned variables. For example,
-	// "gox" turns --tw-shadow into --gox-tw-shadow. Use a CSS identifier.
+	// "widget" turns --tw-shadow into --widget-tw-shadow. Use a CSS identifier.
 	InternalVariablePrefix string
 	Variants               []Variant
 	Plugins                map[string]Plugin
@@ -48,6 +50,7 @@ type Config struct {
 	ExistingClasses ClassSet
 }
 
+// Compiler generates CSS from class names and a theme. It is safe for concurrent use.
 type Compiler struct {
 	configErr             error
 	v3ConfigSources       []legacyConfigSource
@@ -98,6 +101,9 @@ type Compiler struct {
 	customErrors          map[string]error
 }
 
+// New prepares a compiler without an input stylesheet. It ignores [Config.Plugins].
+// Use [NewWithPlugins] to register plugins directly or [Compile] to load them
+// through @plugin directives.
 func New(config Config) *Compiler {
 	c := newCompiler(config)
 	if c.configErr == nil && len(config.Theme) != 0 {

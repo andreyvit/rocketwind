@@ -228,6 +228,22 @@ css, err := compiler.Build(classes)
 dependency directories. CSS goes through the stylesheet loader. Set
 `ScannerOptions{Compatibility: rocketwind.Tailwind3}` for v3 extraction.
 
+To follow the stylesheet's source rules on a sandboxed or virtual `fs.FS`, use
+the `Filesystem` from the import example above:
+
+```go
+classes, err := files.Scan(compiler, ".")
+```
+
+`Filesystem.Scan(compiler, base)` uses `base` as the default search directory.
+It honors `@source` and `.gitignore`, collects CSS
+variable references from `var()` and reports dependencies through `OnDependency`.
+
+Use `compiler.KnownCandidates(classes)` for sorted, unique names that generate
+rules, or `compiler.CandidateCSS(classes)` for one preview per name (empty for
+unknown classes). With `@import "tailwindcss"`, `Build` emits theme and preflight
+CSS even when no classes match.
+
 If templates and JavaScript already ship in your binary, **scan them at runtime**.
 For source code the binary does not contain, such as Go files, collect a manifest:
 
@@ -255,7 +271,7 @@ Use `NewScanner([]rocketwind.Source{...})` to supply paths directly.
 As with Tailwind, class names must be complete: the scanner does not evaluate
 `"text-" + color`. Supply those classes explicitly, or use typed settings below.
 `Preprocess` handles Tailwind's template languages, including Vue, Svelte, Pug,
-Haml, Slim, Ruby, Rust, Clojure and Elixir. HTML and GoX pass through unchanged.
+Haml, Slim, Ruby, Rust, Clojure and Elixir. HTML and Go templates pass through unchanged.
 
 ### Block-local parameters and editable settings
 
@@ -323,7 +339,7 @@ setting can add several declarations and variants. Your application can expose
 a choice of presets or an editable class list.
 
 Rocketwind treats parameter names as opaque strings. Your code owns the block
-schema, editor, lookup, inheritance and validation. Types are available before
+schema, editor, lookup and inheritance. Types are available before
 values: `text-{size}` with `TypeLength` means font size; `text-{color}` with
 `TypeColor` means color, even when both resolve to CSS variables.
 
@@ -331,6 +347,13 @@ Return `Value{CSS: "xl"}` for a theme token or `Value{CSS: "1.25rem"}` for liter
 CSS. The default mode tries the utility's named values first, then uses the
 string as CSS. An empty string omits the containing utility, so `Value{}` works
 for an unset setting. Spaces and underscores in resolved CSS stay intact.
+
+Rocketwind checks the structure of declaration values in `Value.CSS` and
+`Config.Theme`. It rejects top-level `;`, `{` and `}`, unbalanced brackets or
+parentheses, and unclosed strings or comments. Your application must enforce
+allowlists, check that values make sense for each setting and handle HTML
+embedding safely. For example, `</style>` can end a `<style>` element even
+inside a CSS string.
 
 Use brackets to request literal CSS: `opacity-[{amount}]` with `"1"` means fully
 opaque; `opacity-{amount}` with `"1"` uses Tailwind 4's `opacity-1` (1%).
@@ -513,6 +536,10 @@ Applications can call `cli.Run` with registered modules in `cli.Options`.
 Use `ResolveModule` for configuration that changes on disk; report dependency
 filenames through its callback so watch mode can rebuild.
 
+To match the CLI, prepend `compiler.Banner()` to the CSS from `Build`. It returns
+`Tailwind4Banner` for Tailwind 4 builds and an empty string for pass-through CSS
+and Tailwind 3. The v3 base layer already includes `Tailwind3Banner`.
+
 ### Browser output and source maps
 
 `Optimize(css, options)` lowers nesting and media ranges, expands custom media,
@@ -574,9 +601,6 @@ Go 1.27.3, Node 26.4.0; medians of five runs on each machine. Each Rocketwind
 profile uses the matching Tailwind defaults and plugin versions. Source scanning
 and process startup are timed separately.
 
-In an application using Rocketwind, scanning embedded frontend assets and
-initializing shared CSS plus the GoX compiler takes **131 ms**. A prepared component template resolves
-and renders in **2.05 µs**; an unchanged incremental build allocates nothing.
 See [PERFORMANCE.md](PERFORMANCE.md) for methodology, allocation counts, source
 scanning measurements and runnable benchmarks.
 
@@ -608,7 +632,10 @@ building and using Rocketwind needs only Go.
 License
 -------
 
-MIT. Copyright (c) 2026, Andrey Tarantsov.
+[MIT](LICENSE). Copyright (c) 2026, Andrey Tarantsov.
+
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) includes all third-party notices
+for vendored copies.
 
 Parts adapted from Tailwind CSS retain Tailwind Labs' MIT license; see
 [the upstream license](testdata/upstream/LICENSE). Plugin sources and the small

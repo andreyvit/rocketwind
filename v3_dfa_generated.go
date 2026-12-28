@@ -1,5 +1,6 @@
 // Code generated from the legacy extractor patterns; DO NOT EDIT.
 // Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.
+
 package rocketwind
 
 var v3ExtractDFAs = []extractDFA{

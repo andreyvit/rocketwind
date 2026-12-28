@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-// Globs returns watch patterns for new files. Watch Files as well to cover
+// Globs returns watch patterns for new files, even before [Scanner.Scan].
+// Also watch [Scanner.Files] to cover
 // existing files in directories, such as public, that mix inputs and outputs.
 func (s *Scanner) Globs() []Glob {
 	s.discover(false)

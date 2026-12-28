@@ -105,7 +105,7 @@ function goValue(value) {
   }
   return typeof value === 'string' ? q(value) : String(value)
 }
-let go='// Code generated from Tailwind CSS v3.4.17 by scripts/registry-v3.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\npackage rocketwind\n\n'
+let go='// Code generated from Tailwind CSS v3.4.17 by scripts/registry-v3.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\n\npackage rocketwind\n\n'
 go+='var v3ThemeDefaults = '+goValue(require('tailwindcss/stubs/config.full').theme)+'\n'
 const oldTypography = structuredClone(require('typography-v3/src/styles'))
 for (const style of Object.values(oldTypography)) {

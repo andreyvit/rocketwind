@@ -85,39 +85,6 @@ node scripts/benchmark-compiler.mjs .cache/benchmark-v3 .cache/performance/rocke
 node scripts/benchmark-compiler.mjs .cache .cache/performance/rocketwind-loyalty-v4.css
 ```
 
-## Application workloads
-
-The application profiles use actual embedded templates, JavaScript bundles,
-CSS, configuration and native plugins. The baseline is Rocketwind commit
-`13b1602`; both versions receive the same application snapshot. These private
-sources are not copied into this public repository.
-
-| Work | Before | After | Speedup |
-| --- | ---: | ---: | ---: |
-| Scan embedded frontend assets | 754 ms | 78.1 ms | 9.7x |
-| Compile and optimize the application stylesheet | 120 ms | 28.5 ms | 4.2x |
-| Initialize shared CSS and the GoX compiler | 920 ms | 131 ms | 7.0x |
-| Collect known source classes, fresh CLI process | 551 ms | 170 ms | 3.2x |
-
-Startup allocations fell from 5.37 million / 520 MB to 994 thousand / 123 MB.
-The 960-class source manifest, complete runtime candidate set and 216,307-byte
-stylesheet are byte-for-byte unchanged. The CLI figures are medians of ten
-fresh processes over the same source tree, with a warm operating-system cache.
-
-For the legacy application input, official Tailwind 3.4.17 plus current browser
-optimization takes a median **341 ms**, versus **49.8 ms** for Rocketwind
-configuration plus CSS generation. Both receive the same candidate list and
-use the old forms/typography versions. Neither timing includes source scanning
-or process startup. The official custom extractor passes the supplied candidates
-through directly, avoiding an extra scan of the candidate manifest.
-
-Application measurements and reproduction commands also live in the application's
-`_readme/rocketwind.md`. They separate configuration, scanning, compilation,
-startup, GoX CSS generation and whole-tenant loading. The latter loads existing
-large loyalty-page fixtures through the application's production-repro harness.
-Existing tenant theming remains on its original engine, so a CSS compiler
-speedup does not imply the same speedup for every part of tenant loading.
-
 ## What changed
 
 Candidate parsing uses stack buffers and internal visitors. Builds flatten each

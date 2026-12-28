@@ -20,7 +20,7 @@ type extractorDFAState struct {
 func TestGeneratedLegacyExtractorDFA(t *testing.T) {
 	var output bytes.Buffer
 	out := &output
-	fmt.Fprintln(out, "// Code generated from the legacy extractor patterns; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\npackage rocketwind")
+	fmt.Fprintln(out, "// Code generated from the legacy extractor patterns; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.\n\npackage rocketwind")
 	fmt.Fprintln(out, "var v3ExtractDFAs = []extractDFA{")
 	for _, pattern := range v3ExtractRegexps[:2] {
 		source := pattern.String()

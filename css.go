@@ -1,5 +1,6 @@
 // Parser behavior ported from Tailwind CSS v4.3.4 under the MIT license.
 // See testdata/upstream/LICENSE.
+
 package rocketwind
 
 import (

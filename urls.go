@@ -1,6 +1,7 @@
 // URL behavior follows Tailwind CSS 4.3.4's rewriter, adapted from Vite.
 // Copyright (c) 2019-present, VoidZero Inc. and Vite contributors.
 // MIT license: testdata/upstream/VITE-LICENSE.
+
 package rocketwind
 
 import (

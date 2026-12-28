@@ -36,7 +36,7 @@ function nodesGo(object) {
   return '[]*Node{' + nodes.join(',') + '}'
 }
 const legacy = legacyVersion === '0.5.9'
-let go = '// Code generated from @tailwindcss/forms v0.5.11 by scripts/forms.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/plugins/forms/LICENSE.\npackage rocketwind\n\n'
+let go = '// Code generated from @tailwindcss/forms v0.5.11 by scripts/forms.mjs; DO NOT EDIT.\n// Copyright Tailwind Labs. MIT license: testdata/plugins/forms/LICENSE.\n\npackage rocketwind\n\n'
 go += 'var '+(legacy?'formsV3Rules':'formsRules')+' = []formsRule{\n'
 for (const rule of globalThis.__rocketwindForms) go += `{Base:[]string{${rule.base.map(q).join(',')}},Classes:[]string{${(rule.class??[]).map(q).join(',')}},Nodes:${nodesGo(rule.styles)}},\n`
 go += '}\n'

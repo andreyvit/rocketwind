@@ -1,5 +1,6 @@
 // Duplicate declaration behavior follows Tailwind CSS v3.4.17.
 // Copyright Tailwind Labs. MIT license: testdata/upstream/LICENSE.
+
 package rocketwind
 
 import (

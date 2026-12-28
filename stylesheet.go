@@ -8,6 +8,7 @@ import (
 )
 
 // Compile prepares a stylesheet, its theme and its utility definitions.
+// Call [Compiler.Build] with the class names to emit at @tailwind utilities.
 func Compile(input string, config Config) (*Compiler, error) {
 	if config.Compatibility == Tailwind3 {
 		return compileV3(input, config)

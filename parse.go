@@ -1,4 +1,5 @@
 // Candidate syntax is adapted from Tailwind CSS v4.3.4. See testdata/upstream/LICENSE.
+
 package rocketwind
 
 import (
