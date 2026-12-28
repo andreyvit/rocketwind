@@ -144,17 +144,29 @@ func rewriteAssetValue(value string, rewrite func(string) (string, bool)) string
 
 func rewriteAssetURL(raw, base, root string) (string, bool) {
 	return rewriteAssetURLUsing(raw, func(raw string) (string, error) {
-		absolute := path.Join(strings.ReplaceAll(base, `\`, "/"), raw)
-		relative, err := filepath.Rel(strings.ReplaceAll(root, `\`, "/"), absolute)
-		if err != nil {
+		if _, err := filepath.Rel(root, base); err != nil {
 			return "", err
 		}
-		relative = filepath.ToSlash(relative)
+		base = filepath.ToSlash(base[len(filepath.VolumeName(base)):])
+		root = filepath.ToSlash(root[len(filepath.VolumeName(root)):])
+		relative := posixRel(root, path.Join(base, raw))
 		if !strings.HasPrefix(relative, ".") {
 			relative = "./" + relative
 		}
 		return relative, nil
 	})
+}
+
+// Both paths are absolute and slash-separated. Backslashes in the URL
+// are CSS escapes, even on Windows.
+func posixRel(root, target string) string {
+	isSlash := func(r rune) bool { return r == '/' }
+	from := strings.FieldsFunc(root, isSlash)
+	to := strings.FieldsFunc(target, isSlash)
+	for len(from) > 0 && len(to) > 0 && from[0] == to[0] {
+		from, to = from[1:], to[1:]
+	}
+	return path.Join(".", strings.Repeat("../", len(from)), strings.Join(to, "/"))
 }
 
 func rewriteAssetURLUsing(raw string, resolve func(string) (string, error)) (string, bool) {

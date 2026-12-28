@@ -112,6 +112,15 @@ func TestDiagnosticsAcrossVolumes(t *testing.T) {
 	}
 }
 
+func missingFileMessage(t *testing.T) string {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(t.TempDir(), "missing"))
+	if !os.IsNotExist(err) {
+		t.Fatalf("expected a missing file, got %v", err)
+	}
+	return errors.Unwrap(err).Error()
+}
+
 func unavailableWorkingDirectory(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

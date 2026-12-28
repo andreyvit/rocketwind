@@ -152,7 +152,8 @@ func TestWatchRebuildsContentAndDependencies(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, "input.css")); err != nil {
 		t.Fatal(err)
 	}
-	await(t, func() bool { return strings.Contains(stderr.String(), "no such file") })
+	missing := missingFileMessage(t)
+	await(t, func() bool { return strings.Contains(stderr.String(), missing) })
 	if read() != before {
 		t.Fatal("removed input replaced the last successful output")
 	}

@@ -181,7 +181,8 @@ func checkScannerFixtures(t *testing.T, name string, instances, calls int) {
 		os.MkdirAll(".cache", 0755)
 		file := ".cache/" + name + "-failures.json"
 		os.WriteFile(file, data, 0644)
-		t.Fatalf("%d/%d upstream scanner calls match; see %s", count-len(failures), count, file)
+		sample, _ := json.MarshalIndent(failures[:min(5, len(failures))], "", "  ")
+		t.Fatalf("%d/%d upstream scanner calls match; see %s\n%s", count-len(failures), count, file, sample)
 	}
 }
 
@@ -194,15 +195,18 @@ func decodeScannerArg(t *testing.T, replace *strings.Replacer, data []byte, out 
 
 func applyScannerState(t *testing.T, replace *strings.Replacer, previous, current []scannerFixtureFile) {
 	t.Helper()
+	local := func(path string) string { return filepath.FromSlash(replace.Replace(path)) }
 	for _, file := range previous {
 		if !slices.ContainsFunc(current, func(v scannerFixtureFile) bool { return v.Path == file.Path && v.Kind == file.Kind }) {
-			if err := os.RemoveAll(replace.Replace(file.Path)); err != nil {
+			if err := os.RemoveAll(local(file.Path)); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+	type link struct{ name, target string }
+	var pending []link
 	for _, file := range current {
-		name := replace.Replace(file.Path)
+		name := local(file.Path)
 		if !strings.Contains(name, string(filepath.Separator)+"TestUpstreamScanner") {
 			t.Fatalf("fixture path outside test tree: %s", name)
 		}
@@ -218,7 +222,7 @@ func applyScannerState(t *testing.T, replace *strings.Replacer, previous, curren
 			err = os.MkdirAll(name, 0755)
 		case "link":
 			os.Remove(name)
-			err = testSymlink(t, replace.Replace(file.Target), name)
+			pending = append(pending, link{name, local(file.Target)})
 		case "file":
 			data := []byte(file.Content)
 			if file.Bytes != nil {
@@ -235,6 +239,27 @@ func applyScannerState(t *testing.T, replace *strings.Replacer, previous, curren
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Windows infers a link's type from its target. Create chains from the
+	// target outwards, leaving dangling links until no more targets resolve.
+	dangling := false
+	for len(pending) > 0 {
+		next := pending[:0]
+		for _, l := range pending {
+			target := l.target
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(l.name), target)
+			}
+			if _, err := os.Stat(target); !dangling && err != nil {
+				next = append(next, l)
+				continue
+			}
+			if err := testSymlink(t, l.target, l.name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dangling = len(next) == len(pending)
+		pending = next
 	}
 }
 

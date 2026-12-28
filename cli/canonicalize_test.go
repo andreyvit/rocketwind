@@ -138,10 +138,10 @@ func TestCanonicalizeCommandOptionsAndErrors(t *testing.T) {
 		{args: []string{"--format=jsonl", "flex", "grid"}, output: "{\"input\":\"flex\",\"output\":\"flex\",\"changed\":false}\n{\"input\":\"grid\",\"output\":\"grid\",\"changed\":false}"},
 		{input: "\r\n flex\r\n  \n grid \n", output: "flex\ngrid"},
 		{args: []string{"--format=yaml"}, error: "Invalid value for --format: yaml"},
-		{args: []string{"--css", "--", "flex"}, error: "no such file"},
+		{args: []string{"--css", "--", "flex"}, error: missingFileMessage(t)},
 		{args: []string{"--stream=perhaps", "flex"}, output: "flex"},
 		{args: []string{"--unknown", "--", "flex"}, output: "flex"},
-		{args: []string{"--css=missing.css", "flex"}, error: "no such file"},
+		{args: []string{"--css=missing.css", "flex"}, error: missingFileMessage(t)},
 		{args: []string{"--css=invalid.css", "flex"}, error: "unknown utility"},
 		{args: []string{"--css=broken.css", "broken-x"}, error: "plugin failed"},
 	} {
