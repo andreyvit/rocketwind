@@ -1,4 +1,4 @@
-// Parser behavior ported from Tailwind CSS v4.3.4 under the MIT license.
+// Parser behavior ported from Tailwind CSS v4.3.5 under the MIT license.
 // See testdata/upstream/LICENSE.
 
 package rocketwind
@@ -156,7 +156,14 @@ func (p *cssParser) parse() ([]*Node, error) {
 			if len(buf) > 0 && buf[len(buf)-1] != ' ' && buf[len(buf)-1] != '\t' && buf[len(buf)-1] != '\n' {
 				buf = append(buf, ' ')
 			}
-		case c == '-' && i+1 < len(input) && input[i+1] == '-' && len(buf) == 0:
+		// Ignore CDO and CDC between top-level nodes, before parsing custom properties.
+		case c == '<' && len(buf) == 0 && parent == nil && strings.HasPrefix(input[i:], "<!--"):
+			i += 3
+		case c == '-' && len(buf) == 0 && i+1 < len(input) && input[i+1] == '-':
+			if parent == nil && i+2 < len(input) && input[i+2] == '>' {
+				i += 2
+				continue
+			}
 			n, end, err := p.custom(i)
 			if err != nil {
 				return nil, err

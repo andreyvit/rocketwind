@@ -143,3 +143,77 @@ func TestOptimizePreservesOnlyLicenseComments(t *testing.T) {
 		t.Fatalf("%q, %v", got, err)
 	}
 }
+
+func TestStylesheetCDOAndCDC(t *testing.T) {
+	const rules = "a{color:red}b{color:blue}"
+	for _, tt := range []struct{ input, want string }{
+		{"<!--", ""}, {"-->", ""}, {"<!-- -->", ""},
+		{"<!--\na{color:red}\n-->\nb{color:blue}\n-->", rules},
+		{"<!--a{color:red}-->b{color:blue}", rules},
+		{`<!-- @charset "UTF-8"; --> @media print { a { color: red } }`, `@charset "UTF-8"; @media print { a { color: red } }`},
+		{"--foo: bar; --> --baz: qux;", "--foo: bar; --baz: qux;"},
+	} {
+		got, err := ParseCSS(tt.input, "")
+		want, wantErr := ParseCSS(tt.want, "")
+		if err != nil || wantErr != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %v (%v), want %v (%v)", tt.input, got, err, want, wantErr)
+		}
+	}
+	for _, selector := range []string{"a <!-- b", "a --> b"} {
+		nodes, err := ParseCSS(selector+"{color:blue}", "")
+		if err != nil || len(nodes) != 1 || nodes[0].Name != selector {
+			t.Fatal(nodes, err)
+		}
+	}
+	nodes, err := ParseCSS("---a: b;", "")
+	if err != nil || len(nodes) != 1 || nodes[0].Name != "---a" || nodes[0].Value != "b" {
+		t.Fatal(nodes, err)
+	}
+	nodes, err = ParseCSS("--foo: <!-- -->;", "")
+	if err != nil || len(nodes) != 1 || nodes[0].Name != "--foo" || nodes[0].Value != "<!-- -->" {
+		t.Fatal(nodes, err)
+	}
+	if _, err := ParseCSS("a { --> }", ""); err == nil || err.Error() != "Invalid custom property, expected a value" {
+		t.Fatal(err)
+	}
+}
+
+func TestCDOAndCDCSourceSpans(t *testing.T) {
+	const input = "\ufeff<!--\r\na{color:red}\r\n-->b{color:blue}"
+	nodes, err := ParseCSS(input, "style.css")
+	if err != nil || len(nodes) != 2 {
+		t.Fatal(nodes, err)
+	}
+	for i, rule := range nodes {
+		if rule.source.file != "style.css" || rule.source.code != input || input[rule.Start:rule.End] != rule.Name || len(rule.Nodes) != 1 {
+			t.Fatalf("rule %d: %+v", i, rule)
+		}
+		decl := rule.Nodes[0]
+		if input[decl.Start:decl.End] != "color:"+decl.Value {
+			t.Fatalf("declaration %d: %+v", i, decl)
+		}
+	}
+}
+
+func TestCDOAndCDCCompilation(t *testing.T) {
+	const rules = "a{color:red}b{color:blue}"
+	got, err := Optimize("<!--a{color:red}-->b{color:blue}", OptimizeOptions{})
+	want, wantErr := Optimize(rules, OptimizeOptions{})
+	if err != nil || wantErr != nil || got != want {
+		t.Fatal(got, err, want, wantErr)
+	}
+	build := func(input string) string {
+		c, err := Compile(input, Config{Compatibility: Tailwind3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		css, err := c.Build([]string{"flex"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return css
+	}
+	if got, want := build("<!--@tailwind utilities;-->"), build("@tailwind utilities;"); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
