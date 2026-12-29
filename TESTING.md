@@ -1,7 +1,7 @@
 # Compatibility tests
 
-The current target is Tailwind CSS **4.3.4**, commit
-`2626ae6ceddf36069ab6d55c53a5857c1e2e360a`. Go compilation has no JavaScript,
+The current target is Tailwind CSS **4.3.5**, commit
+`9b2c925c19aae46ff4f9cf54a2fa6d2dbac7fa19`. Go compilation has no JavaScript,
 Node, Rust, ICU or native-library dependency. Those tools are used to collect
 independent reference results during development.
 
@@ -16,10 +16,13 @@ python3 scripts/check-coverage.py
 
 The coverage script includes the real CLI subprocess. It requires **100% of
 statements across all Go packages**, with no source exclusions. The current
-checkpoint covers 13,285 of 13,285 statements. Generated registrations are
+checkpoint covers 13,341 of 13,341 statements. Generated registrations are
 source-derived data; they do not look up expected CSS by candidate name.
 
 ## Tailwind 4
+
+We captured the upstream JSON fixtures from 4.3.4, updated the `.stacked`
+fallback and ported the new 4.3.5 cases to Go tests.
 
 All **44 original core compiler test files** ran successfully: **5,188 passing
 tests**, plus one test already skipped upstream. Their captured calls are

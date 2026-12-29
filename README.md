@@ -37,7 +37,7 @@ Features
 --------
 
 * **Tailwind v4 and v3.** Utilities, variants, CSS directives, themes and standard
-  plugins. Targets **4.3.4**, with a **3.4.17** compatibility profile for older apps.
+  plugins. Targets **4.3.5**, with a **3.4.17** compatibility profile for older apps.
 * **Zero dependencies.** Pure Go, using only the standard library.
 * **Faster than the official compiler.** **2.2×** for v4 and **10.7×** for v3 on
   Apple Silicon; **1.2×** and **5.3×** on AMD EPYC. [Benchmarks](#performance).
@@ -472,7 +472,7 @@ Your application controls when to rebuild and replace its cached CSS.
 
 | Tailwind version | How to select it | Scope |
 | --- | --- | --- |
-| **4.3.4** | Default, or `--compat=4` | Core compiler, utilities, variants, CSS configuration, standard plugins, scanning, source maps and CLI behavior. |
+| **4.3.5** | Default, or `--compat=4` | Core compiler, utilities, variants, CSS configuration, standard plugins, scanning, source maps and CLI behavior. |
 | **3.4.17** | `Config{Compatibility: rocketwind.Tailwind3}` or `--compat=3` | Older utilities, variants, defaults, stylesheet directives, prefixes, important syntax, and string/regexp safelists. |
 
 For an existing v3 stylesheet and JSON configuration:
@@ -545,7 +545,7 @@ and Tailwind 3. The v3 base layer already includes `Tailwind3Banner`.
 `Optimize(css, options)` lowers nesting and media ranges, expands custom media,
 adds browser prefixes and optionally minifies. It preserves license comments,
 fallbacks, value precision and custom property names. Browser targets match
-Tailwind 4.3.4: Safari/iOS 16.4, Firefox 128 and Chrome 111. Output need not use
+Tailwind 4.3.5: Safari/iOS 16.4, Firefox 128 and Chrome 111. Output need not use
 every shorthand or shorter color spelling chosen by Lightning CSS.
 
 Set `Config.From` and call `BuildWithSourceMap` on a compiler or builder to trace

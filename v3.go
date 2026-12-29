@@ -12,7 +12,7 @@ import (
 type Compatibility uint8
 
 const (
-	Tailwind4 Compatibility = iota // Tailwind CSS 4.3.4, the default.
+	Tailwind4 Compatibility = iota // Tailwind CSS 4.3.5, the default.
 	Tailwind3                      // Tailwind CSS 3.4.17.
 )
 

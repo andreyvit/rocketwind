@@ -219,7 +219,7 @@ func TestKnownCandidates(t *testing.T) {
 }
 
 func TestCompilerBanner(t *testing.T) {
-	if Tailwind4Banner != "/*! tailwindcss v4.3.4 | MIT License | https://tailwindcss.com */\n" ||
+	if Tailwind4Banner != "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n" ||
 		Tailwind3Banner != "/*\n! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com\n*/\n" {
 		t.Fatal(Tailwind4Banner, Tailwind3Banner)
 	}
@@ -242,6 +242,23 @@ func TestCompilerBanner(t *testing.T) {
 		}
 		if got := c.Banner(); got != tc.want {
 			t.Errorf("%s: %q", tc.input, got)
+		}
+	}
+}
+
+func TestIncrementalSingleCandidateVariantOrder(t *testing.T) {
+	c := New(Config{})
+	builder := c.NewBuilder()
+	// Each addition must retain its variant order for later merges.
+	classes := []string{"lg:flex", "focus:flex", "sm:hover:flex", "hover:flex", "sm:flex", "flex"}
+	for i, class := range classes {
+		got, err := builder.Build([]string{class})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := c.Build(classes[:i+1])
+		if err != nil || got != want {
+			t.Fatalf("after adding %s: got %s, want %s (%v)", class, got, want, err)
 		}
 	}
 }

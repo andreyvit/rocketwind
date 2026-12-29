@@ -41,7 +41,7 @@ type flags struct {
 	compatibility                     rocketwind.Compatibility
 }
 
-const usage = `Rocketwind — Tailwind CSS 4.3.4 compiler for Go
+const usage = `Rocketwind — Tailwind CSS 4.3.5 compiler for Go
 
 Usage: rocketwind [build|scan] [options]
 
@@ -51,7 +51,7 @@ Usage: rocketwind [build|scan] [options]
       --poll[=MS]     Poll interval in milliseconds (default: 250)
       --cwd DIR       Source search directory (default: current directory)
       --config FILE   JSON configuration
-      --compat 3|4    Tailwind compatibility (default: 4; versions 3.4.17 / 4.3.4)
+      --compat 3|4    Tailwind compatibility (default: 4; versions 3.4.17 / 4.3.5)
       --content GLOB  Explicit source pattern; may be repeated
       --exclude FILE  Omit helpers already defined in this CSS; may be repeated
       --classes LIST  Additional complete class names; may be repeated
@@ -95,7 +95,7 @@ func Run(ctx context.Context, args []string, options Options) int {
 		return 0
 	}
 	if f.version {
-		fmt.Fprintln(options.Stdout, "Rocketwind (Tailwind CSS 4.3.4)")
+		fmt.Fprintln(options.Stdout, "Rocketwind (Tailwind CSS 4.3.5)")
 		return 0
 	}
 	if err := build(ctx, f, options); err != nil {
@@ -136,11 +136,11 @@ func parseFlags(args []string) (flags, error) {
 	f.minify, f.optimize = enabled("--minify"), enabled("--optimize")
 	f.known = enabled("--known")
 	switch str("--compat") {
-	case "", "4", "4.3.4":
+	case "", "4", "4.3.4", "4.3.5":
 	case "3", "3.4.17":
 		f.compatibility = rocketwind.Tailwind3
 	default:
-		return f, errors.New("Use --compat=3 (3.4.17) or --compat=4 (4.3.4).")
+		return f, errors.New("Use --compat=3 (3.4.17) or --compat=4 (4.3.5).")
 	}
 	if !explicitBuild && len(args) > 0 && !strings.HasPrefix(args[0], "-") && !f.help {
 		return f, fmt.Errorf("invalid command %q; use --help", args[0])

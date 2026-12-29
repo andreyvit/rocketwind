@@ -201,3 +201,27 @@ func BenchmarkCanonicalize(b *testing.B) {
 		})
 	}
 }
+
+func TestCanonicalizeSingleCandidateSkipsVariantSort(t *testing.T) {
+	comparisons := 0
+	c, err := NewWithPlugins(Config{}, func(api *PluginAPI) error {
+		values := make([]NamedValue, 250)
+		for i := range values {
+			name := fmt.Sprintf("value-%d", i)
+			values[i] = NamedValue{name, "." + name}
+		}
+		api.MatchVariant(Variant{
+			Name: "foo", Values: values,
+			Match: func(value, modifier string) string { return "&:has(" + value + ")" },
+			Sort:  func(a, b VariantValue) int { comparisons++; return strings.Compare(a.Value, b.Value) },
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.Canonicalize([]string{"foo-[.value-42]:flex"}, CanonicalizeOptions{})
+	if !slices.Equal(got, []string{"foo-value-42:flex"}) || comparisons != 0 {
+		t.Fatalf("got %q with %d variant comparisons", got, comparisons)
+	}
+}

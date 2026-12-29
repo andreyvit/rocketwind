@@ -14,7 +14,7 @@ import (
 	"github.com/andreyvit/rocketwind"
 )
 
-const canonicalizeUsage = `Rocketwind — Tailwind CSS 4.3.4 compiler for Go
+const canonicalizeUsage = `Rocketwind — Tailwind CSS 4.3.5 compiler for Go
 
 Usage: rocketwind canonicalize [options] [class lists...]
        rocketwind canonicalize --stream [options]

@@ -1,5 +1,5 @@
 // Package rocketwind compiles Tailwind CSS in pure Go with no external
-// dependencies. It targets Tailwind CSS 4.3.4 and supports 3.4.17 through
+// dependencies. It targets Tailwind CSS 4.3.5 and supports 3.4.17 through
 // the [Tailwind3] compatibility profile.
 //
 // Use [New] to generate utilities with the default theme or [Compile] to

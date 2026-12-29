@@ -10,7 +10,7 @@ import (
 )
 
 func TestCompatibilityFlag(t *testing.T) {
-	for _, version := range []string{"3", "3.4.17", "4", "4.3.4"} {
+	for _, version := range []string{"3", "3.4.17", "4", "4.3.4", "4.3.5"} {
 		f, err := parseFlags([]string{"--compat=" + version})
 		if err != nil || (f.compatibility == rocketwind.Tailwind3) != strings.HasPrefix(version, "3") {
 			t.Fatal(version, f, err)
@@ -57,7 +57,7 @@ func TestTailwind3Banners(t *testing.T) {
 				t.Fatal(args, code, stderr.String())
 			}
 			css := out.String()
-			if strings.Contains(css, "v4.3.4") || strings.Count(css, "tailwindcss v") != want || strings.Count(css, strings.TrimSpace(rocketwind.Tailwind3Banner)) != want || !strings.Contains(css, ".flex") {
+			if strings.Contains(css, "tailwindcss v4") || strings.Count(css, "tailwindcss v") != want || strings.Count(css, strings.TrimSpace(rocketwind.Tailwind3Banner)) != want || !strings.Contains(css, ".flex") {
 				t.Fatalf("%v base=%v: %.300s", flags, base, css)
 			}
 		}

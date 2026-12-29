@@ -14,7 +14,7 @@ var v3Preflight string
 
 const (
 	// Tailwind4Banner is the license comment for Tailwind 4 output.
-	Tailwind4Banner = "/*! tailwindcss v4.3.4 | MIT License | https://tailwindcss.com */\n"
+	Tailwind4Banner = "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n"
 	tailwind3Notice = "\n! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com\n"
 	// Tailwind3Banner is the license comment included in the Tailwind 3 base layer.
 	Tailwind3Banner = "/*" + tailwind3Notice + "*/\n"
