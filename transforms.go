@@ -76,17 +76,91 @@ func valueCSS(nodes []*valueNode) string {
 	return out.String()
 }
 
+func stripMixComments(args string) string {
+	var out strings.Builder
+	for {
+		before, rest, found := strings.Cut(args, "/*")
+		_, after, closed := strings.Cut(rest, "*/")
+		if !found || !closed {
+			out.WriteString(args)
+			return out.String()
+		}
+		out.WriteString(before)
+		out.WriteByte(' ')
+		args = after
+	}
+}
+
+// The value parser groups punctuation with whitespace and leaves CR and FF
+// in words. Check the actual bytes before treating a separator as whitespace.
+func mixMethod(nodes []*valueNode) int {
+	for i, n := range nodes {
+		word := strings.TrimLeft(n.value, " \t\n\r\f")
+		if word == "" && n.kind != 'f' {
+			continue
+		}
+		if n.kind != 'w' || len(word) < 2 || !strings.EqualFold(word[:2], "in") {
+			break
+		}
+		if len(word) > 2 {
+			if cssSpace(word[2]) {
+				return i
+			}
+		} else if i+1 < len(nodes) && nodes[i+1].kind == 's' && cssSpace(nodes[i+1].value[0]) {
+			return i
+		}
+		break
+	}
+	return -1
+}
+
+// Outer mixes can inline theme values containing comments into nested mixes.
+func hasMixComment(nodes []*valueNode) bool {
+	for _, n := range nodes {
+		if n.kind == 'c' || strings.Contains(n.value, "/*") || len(n.nodes) > 0 && hasMixComment(n.nodes) {
+			return true
+		}
+	}
+	return false
+}
+
 func (b *buildContext) colorFallback(value string) (string, bool) {
 	nodes := parseValue(value)
 	required := false
-	var walk func([]*valueNode)
-	walk = func(nodes []*valueNode) {
+	// Reparsing can expose another reference to the same theme variable.
+	withinBudget := func(depth int) bool {
+		if depth > maxCSSNesting || b.expansion > maxExpansion {
+			b.err = errThemeExpansion
+		}
+		return b.err == nil
+	}
+	var walk func([]*valueNode, int)
+	walk = func(nodes []*valueNode, depth int) {
+		if !withinBudget(depth) {
+			return
+		}
 		for _, n := range nodes {
+			if b.err != nil {
+				return
+			}
 			if n.kind != 'f' {
 				continue
 			}
 			if n.value != "color-mix" {
-				walk(n.nodes)
+				walk(n.nodes, depth+1)
+				continue
+			}
+			if hasMixComment(n.nodes) {
+				args := valueCSS(n.nodes)
+				b.expansion += len(args) + 256
+				if !withinBudget(depth) {
+					return
+				}
+				n.nodes = parseValue(stripMixComments(args))
+			}
+			method := mixMethod(n.nodes)
+			if method < 0 {
+				walk(n.nodes, depth+1)
 				continue
 			}
 			unresolved, current := false, false
@@ -137,19 +211,22 @@ func (b *buildContext) colorFallback(value string) (string, bool) {
 				for i, child := range n.nodes {
 					if child.kind == 's' && strings.Contains(child.value, ",") && i+1 < len(n.nodes) {
 						*n = *n.nodes[i+1]
-						walk([]*valueNode{n})
+						walk([]*valueNode{n}, depth+1)
 						break
 					}
 				}
-			} else if required && len(n.nodes) > 2 {
-				if c := n.nodes[2]; c.kind == 'w' && (c.value == "oklab" || c.value == "oklch" || c.value == "lab" || c.value == "lch") {
+			} else if required && method+2 < len(n.nodes) {
+				if c := n.nodes[method+2]; c.kind == 'w' && (c.value == "oklab" || c.value == "oklch" || c.value == "lab" || c.value == "lch") {
 					c.value = "srgb"
 				}
 			}
-			walk(n.nodes)
+			walk(n.nodes, depth+1)
 		}
 	}
-	walk(nodes)
+	walk(nodes, 0)
+	if b.err != nil {
+		return "", false
+	}
 	return valueCSS(nodes), required
 }
 
@@ -157,7 +234,11 @@ func (b *buildContext) polyfillColors(nodes []*Node, inside bool) []*Node {
 	var result []*Node
 	for i, n := range nodes {
 		if n.Kind == "declaration" && !inside && strings.Contains(n.Value, "color-mix(") {
-			if fallback, needed := b.colorFallback(n.Value); needed {
+			fallback, needed := b.colorFallback(n.Value)
+			if b.err != nil {
+				return nil
+			}
+			if needed {
 				if !cssValueFits(fallback, nil, strings.HasPrefix(n.Name, "--")) {
 					b.err = fmt.Errorf("invalid color-mix fallback for %q", n.Name)
 					return nil
@@ -175,6 +256,9 @@ func (b *buildContext) polyfillColors(nodes []*Node, inside bool) []*Node {
 		children := n.Nodes
 		if len(children) > 0 {
 			children = b.polyfillColors(children, inside || n.Name == "@keyframes" || n.Name == "@supports" && strings.Contains(n.Value, "color-mix("))
+			if b.err != nil {
+				return nil
+			}
 		}
 		changed := !sameNodeSlice(children, n.Nodes)
 		if changed || result != nil {

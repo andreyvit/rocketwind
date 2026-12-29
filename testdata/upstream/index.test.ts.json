@@ -6486,7 +6486,7 @@
         []
       ]
     ],
-    "result": ":root, :host {\n  --color-red-500: oklch(63.7% 0.237 25.331);\n}\n.stacked {\n  color: color-mix( in lch, color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent) 50%, transparent );\n  @supports (color: color-mix(in lab, red, red)) {\n    color: color-mix( in lch, color-mix(in lch, var(--color-red-500) 50%, transparent) 50%, transparent );\n  }\n}\n"
+    "result": ":root, :host {\n  --color-red-500: oklch(63.7% 0.237 25.331);\n}\n.stacked {\n  color: color-mix( in srgb, color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent) 50%, transparent );\n  @supports (color: color-mix(in lab, red, red)) {\n    color: color-mix( in lch, color-mix(in lch, var(--color-red-500) 50%, transparent) 50%, transparent );\n  }\n}\n"
   },
   {
     "test": "`color-mix(…)` polyfill > works with multiple `color-mix(…)` functions in one declaration",
