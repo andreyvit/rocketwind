@@ -25,8 +25,15 @@ Usage: rocketwind canonicalize [options] [class lists...]
       --cwd DIR        Base directory (default: current directory)
   -h, --help           Show this help
 
-Quote each class list to process it as one group. Without class lists,
-read groups from stdin. Unknown classes are kept and sorted first.
+Quote each class list to process it as one group; use -- before a list that
+starts with - (e.g. rocketwind canonicalize -- '-mt-2 flex'). Without class
+lists, read groups from stdin. Unknown classes are kept and sorted first.
+
+With no arguments and stdout on a terminal, it prints this help and exits 0;
+pass --stream or an option such as --format text when piping to a terminal.
+Results and help go to stdout; errors go to stderr.
+Exit status: 0 on success, 1 on error. In scripts, if both arguments and
+stdin are empty, it prints help and exits 1.
 `
 
 type canonicalizeFlags struct {

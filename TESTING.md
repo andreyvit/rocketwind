@@ -21,7 +21,7 @@ source-derived data; they do not look up expected CSS by candidate name.
 
 ## Tailwind 4
 
-We captured the upstream JSON fixtures from 4.3.4, updated the `.stacked`
+I captured the upstream JSON fixtures from 4.3.4, updated the `.stacked`
 fallback and ported the new 4.3.5 cases to Go tests.
 
 All **44 original core compiler test files** ran successfully: **5,188 passing

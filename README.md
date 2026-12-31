@@ -1,19 +1,38 @@
-# Rocketwind — Tailwind CSS in Go
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="_docs/mark-dark.svg"><source media="(prefers-color-scheme: light)" srcset="_docs/mark-light.svg"><img alt="" src="_docs/mark-light.svg" height="34"></picture>
+
+# rocketwind
+
+**A Tailwind-compatible CSS compiler written in Go.**<br>
+Run it inside your app or as a standalone CLI. Tailwind 4.3.5 and 3.4.17, zero dependencies, no Node.
 
 [![Go reference](https://pkg.go.dev/badge/github.com/andreyvit/rocketwind.svg)](https://pkg.go.dev/github.com/andreyvit/rocketwind)
-[![Zero dependencies](https://img.shields.io/badge/deps-zero-brightgreen)](go.mod)
-[![Tailwind 3 & 4](https://img.shields.io/badge/Tailwind-3%20%26%204-38bdf8)](#compatibility)
-[![100% coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](TESTING.md)
+[![CI](https://github.com/andreyvit/rocketwind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andreyvit/rocketwind/actions/workflows/ci.yml)
 
-**A Tailwind-compatible CSS compiler written in Go.**
-A standalone CLI and a library for generating CSS inside your app.
-JavaScript configuration and plugins need conversion; see [Compatibility](#compatibility).
+[Usage](#usage) · [CLI](#cli-options) · [Compatibility](#compatibility) · [Benchmarks](#performance) · [Advanced usage](#advanced-usage) · [Implementation](#implementation-details)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="_docs/diagram-dark.svg"><source media="(prefers-color-scheme: light)" srcset="_docs/diagram-light.svg"><img alt="Rocketwind compiles class names from templates and a theme inside your Go process into CSS served from memory." src="_docs/diagram-light.svg" width="600"></picture>
+
+```go
+c := rocketwind.New(rocketwind.Config{})
+css, err := c.Build([]string{"flex", "gap-4", "text-xl", "font-bold"})
+```
+
+```sh
+go get github.com/andreyvit/rocketwind@latest
+```
+
+Needs Go 1.25 or later. Want the CLI instead? See [On the command line](#on-the-command-line).
+
+**JavaScript configuration and custom plugins don't run here.** Convert configuration to JSON or Go, and port custom plugins to Go. Standard plugins are included; see [Compatibility](#compatibility).
 
 
-Why?
-----
+## Why?
 
-Tailwind is usually a build-time tool. We wanted the same utilities in a running
+Tailwind is usually a build-time tool. I wanted the same utilities in a running
 Go app, where templates and settings can change after deployment:
 
 * **Compile CSS on app startup.** Scan your templates and scripts, compile the
@@ -33,8 +52,7 @@ compiler subprocess. Compile when something changes; serve cached CSS afterward.
 For regular frontend builds, the standalone CLI works in any project.
 
 
-Features
---------
+## Features
 
 * **Tailwind v4 and v3.** Utilities, variants, CSS directives, themes and standard
   plugins. Targets **4.3.5**, with a **3.4.17** compatibility profile for older apps.
@@ -53,16 +71,8 @@ Features
 * **100% statement coverage**, backed by Tailwind's own tests and independent
   comparisons against the official compilers.
 
-JavaScript configuration needs a JSON or Go equivalent; custom JavaScript
-plugins need a Go port. The standard plugins are already included. See
-[compatibility](#compatibility) for exact versions and the v3 profile's limits.
 
-[Usage](#usage) · [Compatibility](#compatibility) ·
-[Advanced usage](#advanced-usage) · [Implementation details](#implementation-details)
-
-
-Usage
------
+## Usage
 
 ### On the command line
 
@@ -84,21 +94,8 @@ See [CLI options](#cli-options).
 
 ### In Go
 
-Install:
-
-```sh
-go get github.com/andreyvit/rocketwind@latest
-```
-
-Pass class names, get CSS:
-
-```go
-compiler := rocketwind.New(rocketwind.Config{})
-css, err := compiler.Build([]string{"flex", "gap-4", "text-xl", "font-bold"})
-```
-
-`css` is a string. Store it, serve it, or append it to another stylesheet.
-`New` supplies the default theme and generates utility CSS. To include
+In the snippet at the top, `New` supplies the default theme and `Build` returns
+a CSS string you can store, serve, or append to another stylesheet. To include
 Tailwind's preflight reset or use a CSS entry point, use `Compile`:
 
 ```go
@@ -152,8 +149,7 @@ instead of writing the class list by hand. Embedded assets can be scanned at
 startup too. Neither compilation nor serving requires a writable filesystem.
 
 
-Advanced usage
---------------
+## Advanced usage
 
 ### Configuration in Go or CSS
 
@@ -501,23 +497,37 @@ these claims. The entire original v3 suite has not been ported.
 
 ### CLI options
 
-`rocketwind build` is the default command. Without `-i`, it starts with
-`@import "tailwindcss"`; `scan` writes class names instead of CSS.
+`rocketwind build` is the default command. Without `-i`, it compiles
+`@import "tailwindcss"` in v4, or `@tailwind base`, `components`, and
+`utilities` with `--compat=3`; `scan` writes class names instead of CSS.
 
 | Option | Purpose |
 | --- | --- |
-| `-i -`, `-o -` | Read stdin or write stdout. Output defaults to stdout. |
-| `--cwd DIR`, `--content GLOB` | Choose the search root or explicit source patterns. |
-| `--config theme.json`, `--compat=3` | Load object-style configuration or select v3 behavior. |
-| `--classes 'flex p-4'` | Supply extra complete class names. |
-| `--exclude shared.css` | Omit helpers already defined in a stylesheet. |
-| `--minify`, `--optimize` | Optimize for browsers, with compact or readable output. |
-| `--map`, `--map app.css.map` | Include an inline source map or write a separate map. |
-| `--watch`, `--watch=always` | Rebuild on edits; `always` survives stdin closing. |
-| `--poll=100` | Set the watch interval in milliseconds. |
+| `-i, --input FILE` | Input CSS; use `-` for stdin. |
+| `-o, --output FILE` | Output file; defaults to stdout (`-`). |
+| `-w, --watch` | Rebuild on changes until stdin closes; `--watch=always` keeps going. |
+| `--poll[=MS]` | Set the watch poll interval in milliseconds (default: `250`). |
+| `--cwd DIR` | Source search directory (default: current directory). |
+| `--config FILE` | Load object-style JSON configuration. |
+| `--compat 3\|4` | Select Tailwind compatibility (`4` = 4.3.5 default; `3` = 3.4.17). |
+| `--content GLOB` | Explicit source pattern; may be repeated. |
+| `--exclude FILE` | Omit helpers already defined in a stylesheet; may be repeated. |
+| `--classes LIST` | Additional complete class names; may be repeated. |
+| `--known` | For `scan`, keep only classes recognized by this configuration. |
+| `-m, --minify` | Optimize for browsers and compact the output. |
+| `--optimize` | Optimize for browsers while keeping readable output. |
+| `--map[=FILE]` | Include an inline source map, or write one to `FILE`. |
+| `--silent` | Suppress progress messages on stderr. |
+| `-h, --help` | Show CLI help. |
+| `--version` | Show the supported Tailwind version. |
 
-`--content`, `--classes` and `--exclude` can be repeated. Watch mode keeps the
-last valid CSS after errors and avoids rewriting unchanged output.
+CSS and scanned class names go to stdout, or to `FILE` with `-o`. Help and
+`--version` always go to stdout. Errors and progress go to stderr (`--silent`
+hides only progress). Exit status is `0` on success and `1` on error: in
+`--watch` mode, a failed first build exits `1`, while later errors print to
+stderr, keep the last valid CSS, and continue watching without rewriting
+unchanged output. Unrecognized options are ignored and may consume the following
+argument.
 
 Canonicalize and sort class lists from arguments or stdin:
 
@@ -528,9 +538,16 @@ rocketwind canonicalize --css src/input.css --format json 'block [display:flex]'
 rocketwind canonicalize --stream --format jsonl
 ```
 
-Quote each group of classes. Unknown classes stay first; JSON output includes
-the original input, result and whether it changed. Streaming handles one group
-per line. `--css` supplies the theme and custom utilities.
+`canonicalize` accepts `--css FILE`, `--format=text|json|jsonl`, `--stream`,
+`--cwd DIR` and `-h`/`--help`; results and help go to stdout, errors go to
+stderr, and exit status is `0` on success or `1` on error. With no arguments
+and stdout on a terminal, it prints help and exits `0` (pass `--stream` or an
+option such as `--format text` when piping to a terminal); in scripts, if both
+arguments and stdin are empty, it prints help and exits `1`. Quote each group
+of classes, and pass `--` before a class list starting with `-` (for example,
+`rocketwind canonicalize -- '-mt-2 flex'`). Unknown classes stay first; JSON
+output includes the original input, result and whether it changed. Streaming
+handles one group per line. `--css` supplies the theme and custom utilities.
 
 Applications can call `cli.Run` with registered modules in `cli.Options`.
 Use `ResolveModule` for configuration that changes on disk; report dependency
@@ -574,8 +591,7 @@ For repeated edits, keep `NewCanonicalizer(options)` while the theme stays the
 same. Ordinary CSS compilation does not need canonicalization first.
 
 
-Implementation details
-----------------------
+## Implementation details
 
 Rocketwind is a **pure Go compiler using only the standard library**. It parses
 CSS and class names, resolves themes and plugins, and generates CSS in process.
@@ -597,9 +613,9 @@ including forms, typography and browser optimization:
 | Apple M5 Max | 47.60 ms | **4.45 ms** | 12.49 ms | **5.65 ms** |
 | AMD EPYC 7502P | 160.47 ms | **30.31 ms** | 40.08 ms | **33.58 ms** |
 
-Go 1.27.3, Node 26.4.0; medians of five runs on each machine. Each Rocketwind
-profile uses the matching Tailwind defaults and plugin versions. Source scanning
-and process startup are timed separately.
+Measured 6 November 2026. Go 1.27.3, Node 26.4.0; medians of five runs on each
+machine. Each Rocketwind profile uses the matching Tailwind defaults and plugin
+versions. Source scanning and process startup are timed separately.
 
 See [PERFORMANCE.md](PERFORMANCE.md) for methodology, allocation counts, source
 scanning measurements and runnable benchmarks.
@@ -629,8 +645,7 @@ Python and the upstream JavaScript/Rust tools are development-only dependencies;
 building and using Rocketwind needs only Go.
 
 
-License
--------
+## License
 
 [MIT](LICENSE). Copyright (c) 2026, Andrey Tarantsov.
 

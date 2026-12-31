@@ -49,30 +49,43 @@ type flags struct {
 const usage = `Rocketwind — Tailwind CSS 4.3.5 compiler for Go
 
 Usage: rocketwind [build|scan] [options]
+       rocketwind canonicalize [options] [class lists...]
 
   -i, --input FILE     Input CSS; use - for stdin
   -o, --output FILE    Output file; defaults to stdout
-  -w, --watch         Rebuild on changes; --watch=always survives stdin closing
-      --poll[=MS]     Poll interval in milliseconds (default: 250)
-      --cwd DIR       Source search directory (default: current directory)
-      --config FILE   JSON configuration
-      --compat 3|4    Tailwind compatibility (default: 4; versions 3.4.17 / 4.3.5)
-      --content GLOB  Explicit source pattern; may be repeated
-      --exclude FILE  Omit helpers already defined in this CSS; may be repeated
-      --classes LIST  Additional complete class names; may be repeated
-      --known         For scan, keep only classes recognized by this configuration
+  -w, --watch          Rebuild on changes until stdin closes; --watch=always keeps going
+      --poll[=MS]      Poll interval in milliseconds (default: 250)
+      --cwd DIR        Source search directory (default: current directory)
+      --config FILE    JSON configuration
+      --compat 3|4     Tailwind compatibility (default: 4; versions 3.4.17 / 4.3.5)
+      --content GLOB   Explicit source pattern; may be repeated
+      --exclude FILE   Omit helpers already defined in this CSS; may be repeated
+      --classes LIST   Additional complete class names; may be repeated
+      --known          For scan, keep only classes recognized by this configuration
   -m, --minify         Optimize and compact the output
       --optimize       Optimize while keeping readable output
-      --map[=FILE]    Generate an inline source map, or write one to FILE
-      --silent        Suppress progress messages
-  -h, --help          Show this help
-      --version       Show supported Tailwind version
+      --map[=FILE]     Generate an inline source map, or write one to FILE
+      --silent         Suppress progress messages
+  -h, --help           Show this help
+      --version        Show supported Tailwind version
+
+Example:
+  rocketwind -i src/input.css -o public/app.css --minify
 
 scan writes sorted, unique class candidates, one per line, instead of CSS.
 It includes safelists and inline sources; unknown names are kept for runtime builds.
+canonicalize rewrites and sorts class lists; see rocketwind canonicalize --help.
 
-Without --input, Rocketwind compiles @import "tailwindcss".
-JavaScript plugins and configuration require Go implementations.
+Without --input, Rocketwind compiles @import "tailwindcss"; in Tailwind 4,
+or @tailwind base; @tailwind components; @tailwind utilities; with --compat=3.
+JavaScript configuration needs a JSON or Go equivalent; custom JavaScript
+plugins need Go implementations.
+
+CSS and class names go to stdout, or to FILE with -o. Help and --version
+always go to stdout. Errors and progress go to stderr (--silent hides only
+progress). Exit status: 0 on success, 1 on error. With --watch, a failed
+first build exits 1; later errors print to stderr and watching continues.
+Unrecognized options are ignored and may consume the following argument.
 `
 
 // Run executes the CLI command. Context cancellation stops --watch loops and
