@@ -50,6 +50,8 @@ type SyntaxError struct {
 	Message      string
 }
 
+// Error implements the error interface. It includes File, one-based Line, and
+// UTF-16 Column when File is set; otherwise it returns Message alone.
 func (e *SyntaxError) Error() string {
 	if e.File == "" {
 		return e.Message

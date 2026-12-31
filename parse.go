@@ -17,8 +17,17 @@ type Candidate struct {
 	Important                 bool
 }
 
+// CandidateValue is a parsed utility value, either "named" or "arbitrary", with
+// an optional DataType hint and Fraction. Parsing a value does not guarantee
+// that the compiler will emit CSS for it.
 type CandidateValue struct{ Kind, Value, DataType, Fraction string }
+
+// CandidateModifier is a parsed /modifier on a candidate or variant, either
+// "named" or "arbitrary".
 type CandidateModifier struct{ Kind, Value string }
+
+// CandidateVariant is a parsed variant: "static", "functional", "arbitrary", or
+// "compound" with a nested Variant. Parsing does not guarantee emitted CSS.
 type CandidateVariant struct {
 	Kind, Root, Selector string
 	Value                *CandidateValue

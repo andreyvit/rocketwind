@@ -18,6 +18,11 @@ import (
 	"github.com/andreyvit/rocketwind"
 )
 
+// Options configures [Run]. Nil Stdin, Stdout, and Stderr default to os.Stdin,
+// os.Stdout, and os.Stderr. Setting StdinIsTTY or StdoutIsTTY true forces
+// terminal detection; leaving them false still inspects *os.File descriptors.
+// Columns <= 0 disables diagnostic line wrapping. Modules registers Go plugins
+// and configurations by specifier.
 type Options struct {
 	Stdin                   io.Reader
 	Stdout, Stderr          io.Writer
@@ -70,8 +75,11 @@ Without --input, Rocketwind compiles @import "tailwindcss".
 JavaScript plugins and configuration require Go implementations.
 `
 
-// Run blocks until compilation ends or the context is canceled. It returns a
-// process exit status and writes diagnostics to Stderr, keeping CSS on Stdout.
+// Run executes the CLI command. Context cancellation stops --watch loops and
+// canonicalize --stream; one-shot builds and -i - stdin reads do not observe
+// cancellation. CSS and class names go to Stdout (unless -o writes a file);
+// help and --version always go to Stdout; errors and progress go to Stderr.
+// Run returns exit status 0 on success or 1 on error.
 func Run(ctx context.Context, args []string, options Options) int {
 	if options.Stdin == nil {
 		options.Stdin = os.Stdin

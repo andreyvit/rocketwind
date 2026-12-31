@@ -12,6 +12,8 @@ type NamedValue struct{ Name, Value string }
 
 // Variant defines a Go variant matcher. An empty selector rejects the value.
 // Named values are accepted only when listed; arbitrary values go to Match directly.
+// Callbacks run during [Compiler.Build] and must be safe for concurrent use when
+// a [Compiler] is shared across goroutines.
 type Variant struct {
 	Name   string
 	Values []NamedValue
@@ -29,14 +31,17 @@ type VariantValue struct{ Value, Modifier string }
 // Plugin registers Go equivalents of stylesheet plugins.
 type Plugin func(*PluginAPI) error
 
+// PluginAPI is the registration surface passed to a [Plugin] during compiler
+// construction. Do not retain it for later mutation after the plugin returns.
 type PluginAPI struct {
 	compiler  *Compiler
 	reference bool
 	source    cssLocation
 }
 
-// Prefix preserves Tailwind 4's legacy plugin helper, which returns its input.
-// The compiler adds configured prefixes when it emits registered utilities.
+// Prefix applies the configured class prefix under [Tailwind3] (for example,
+// ".card" becomes ".tw-card" with prefix "tw-"). Under [Tailwind4], it returns
+// class unchanged because the compiler applies prefixes when emitting rules.
 func (api *PluginAPI) Prefix(class string) string {
 	if api.compiler.config.Compatibility == Tailwind3 {
 		tree := parseSelectorMode(class, true)
@@ -69,6 +74,10 @@ type Module struct {
 	Configure func(options map[string]any) (Plugin, error)
 }
 
+// ModuleLoader resolves @config and @plugin specifiers for the LoadModule field
+// on [Config]; kind is "config" or "plugin". A custom loader replaces built-in
+// plugin resolution as well; delegate to [Filesystem] to keep standard plugins.
+// A nil loader resolves built-in standard plugins only.
 type ModuleLoader func(id, base, kind string) (Module, error)
 
 type moduleRequest struct {
@@ -352,6 +361,8 @@ func (api *PluginAPI) Theme(path string) string {
 	return value
 }
 
+// MatchVariant registers a functional [Variant]. It probes the matcher during
+// registration and ignores variants that return unsupported :merge() formats.
 func (api *PluginAPI) MatchVariant(variant Variant) { api.compiler.addVariant(variant) }
 
 func (c *Compiler) addVariant(v Variant) {

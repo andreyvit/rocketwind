@@ -6,7 +6,8 @@ import (
 )
 
 // OptimizeOptions selects compact or readable output. From names the input in
-// diagnostics and source maps. Optimization is separate from utility compilation.
+// diagnostics and source maps, defaulting to "input.css" when empty.
+// Optimization is separate from utility compilation.
 type OptimizeOptions struct {
 	Minify bool
 	From   string

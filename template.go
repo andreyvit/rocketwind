@@ -12,24 +12,26 @@ import (
 // Tailwind's arbitrary-value type names. TypeClasses denotes an inline template.
 type ValueType string
 
+// ValueType constants identify CSS value kinds for template parameters and
+// typed plugin utilities.
 const (
-	TypeAny         ValueType = "any"
-	TypeColor       ValueType = "color"
-	TypeLength      ValueType = "length"
-	TypeNumber      ValueType = "number"
-	TypeInteger     ValueType = "integer"
-	TypePercentage  ValueType = "percentage"
-	TypeAngle       ValueType = "angle"
-	TypeImage       ValueType = "image"
-	TypeURL         ValueType = "url"
-	TypeFamilyName  ValueType = "family-name"
-	TypeGenericName ValueType = "generic-name"
-	TypePosition    ValueType = "position"
-	TypeSize        ValueType = "bg-size"
-	TypeRatio       ValueType = "ratio"
-	TypeVector      ValueType = "vector"
-	TypeShadow      ValueType = "shadow"
-	TypeClasses     ValueType = "classes"
+	TypeAny         ValueType = "any"          // Any CSS value.
+	TypeColor       ValueType = "color"        // CSS color value.
+	TypeLength      ValueType = "length"       // CSS length value.
+	TypeNumber      ValueType = "number"       // Unitless number.
+	TypeInteger     ValueType = "integer"      // Whole number.
+	TypePercentage  ValueType = "percentage"   // Percentage value.
+	TypeAngle       ValueType = "angle"        // CSS angle value.
+	TypeImage       ValueType = "image"        // CSS image or gradient.
+	TypeURL         ValueType = "url"          // CSS url(...) value.
+	TypeFamilyName  ValueType = "family-name"  // Font family name.
+	TypeGenericName ValueType = "generic-name" // Generic font family keyword.
+	TypePosition    ValueType = "position"     // Background or object position.
+	TypeSize        ValueType = "bg-size"      // Background size (bg-size).
+	TypeRatio       ValueType = "ratio"        // Aspect ratio value.
+	TypeVector      ValueType = "vector"       // 3D rotation vector.
+	TypeShadow      ValueType = "shadow"       // Box or text shadow.
+	TypeClasses     ValueType = "classes"      // Inline prepared [Template].
 )
 
 // Parameter is an opaque client expression and its declared type. Rocketwind
@@ -63,16 +65,26 @@ type Value struct {
 	Resolve ResolveFunc
 }
 
+// ResolveFunc resolves a [Parameter] to a [Value] during [Compiler.Render],
+// [Template.CSS], or [Template.Nodes]. It is called at most once per distinct
+// parameter per rule and per inlined class list (for example, an empty size in
+// text-{size}/{leading} skips resolving leading). A nil resolver works only
+// when the template has no parameters; an empty [Value] omits the containing
+// utility. Implementations must be safe for concurrent use if shared across
+// goroutines.
 type ResolveFunc func(Parameter) (Value, error)
 
+// TemplateOptions configures [Compiler.Prepare]. A zero value works for
+// literal class lists; TypeOf is required whenever parameters appear.
 type TemplateOptions struct {
 	TypeOf func(expression string) (ValueType, error)
 	// DollarReferences accepts $name and prefix-$name as shorthand for {name}.
 	DollarReferences bool
 }
 
-// Template is an immutable class list. Prepare once, then resolve it for each
-// account or settings change. Concurrent rendering is safe when resolvers are.
+// Template is an immutable class list bound to the [Compiler] that prepared it.
+// Prepare once, then resolve it for each account or settings change. Concurrent
+// rendering is safe when resolvers are.
 type Template struct {
 	compiler   *Compiler
 	parameters []Parameter

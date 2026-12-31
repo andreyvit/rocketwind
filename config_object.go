@@ -23,6 +23,7 @@ type ConfigEntry struct {
 // keys are visited in lexical order.
 type ConfigObject []ConfigEntry
 
+// Get returns the value of the first entry with key, or nil if absent.
 func (o ConfigObject) Get(key string) any {
 	for _, entry := range o {
 		if entry.Key == key {
@@ -85,6 +86,9 @@ func (b *configObjectBuilder) buildIndex() {
 	}
 }
 
+// MarshalJSON encodes the object while preserving entry order. A nil
+// [ConfigObject] marshals as {}. Go function values cannot be marshaled and
+// return an error.
 func (o ConfigObject) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
@@ -106,6 +110,9 @@ func (o ConfigObject) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// UnmarshalJSON decodes a single JSON object while preserving nested key order.
+// Duplicate keys keep their last value in the first key's position. The
+// receiver is replaced only if decoding succeeds.
 func (o *ConfigObject) UnmarshalJSON(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	token, err := decoder.Token()

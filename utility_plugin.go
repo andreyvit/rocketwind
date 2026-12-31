@@ -11,6 +11,8 @@ import (
 // Utility defines a functional Go utility. Values and modifiers map names to
 // CSS. An empty value name (or DEFAULT) supplies the unqualified utility.
 // Compile returns declarations and nested rules; nil rejects the candidate.
+// Callbacks run during [Compiler.Build] and must be safe for concurrent use when
+// a [Compiler] is shared across goroutines.
 type Utility struct {
 	Name              string
 	Types             []ValueType
@@ -293,7 +295,10 @@ func (b *buildContext) expandPluginDirectives(nodes []*Node, keyframes bool) []*
 }
 
 // AddUtilities registers complete selector rules, splitting selector lists and
-// preserving pseudo-classes and descendant rules. AddComponents is identical.
+// preserving pseudo-classes and descendant rules. Under [Tailwind4],
+// [PluginAPI.AddComponents] behaves identically; under [Tailwind3],
+// [PluginAPI.AddComponents] places rules in the components layer instead of
+// utilities.
 func (api *PluginAPI) AddUtilities(nodes []*Node) error {
 	if api.compiler.config.Compatibility == Tailwind3 {
 		flat, err := v3Flatten(nodes)
@@ -365,6 +370,9 @@ func (api *PluginAPI) AddUtilities(nodes []*Node) error {
 	return nil
 }
 
+// AddComponents registers static component rules like [PluginAPI.AddUtilities],
+// placing them in the components layer under [Tailwind3]. It returns any
+// selector validation error.
 func (api *PluginAPI) AddComponents(nodes []*Node) error {
 	if api.compiler.config.Compatibility == Tailwind3 {
 		previous := api.compiler.v3Layer

@@ -3,8 +3,9 @@ package rocketwind
 import "slices"
 
 // Builder accumulates candidates and compiles only additions. Keep one per
-// stylesheet or watch session. A Builder is not safe for concurrent use;
-// independent builders can share their immutable Compiler.
+// stylesheet or watch session. Construct a Builder with [Compiler.NewBuilder];
+// do not use a zero value directly. A Builder is not safe for concurrent use;
+// independent builders can share their immutable [Compiler].
 type Builder struct {
 	compiler          *Compiler
 	seen              map[string]bool
@@ -15,10 +16,16 @@ type Builder struct {
 	externalVariables []string
 }
 
+// NewBuilder creates an incremental [Builder] that compiles only newly seen
+// classes and returns cached CSS when nothing changed. Additions accumulate
+// until [Builder.Reset]. Each [Builder] belongs to one caller; independent
+// builders may share a [Compiler] concurrently.
 func (c *Compiler) NewBuilder() *Builder { return &Builder{compiler: c, seen: make(map[string]bool)} }
 
 // Build adds candidates and returns the complete stylesheet. Repeating an
-// unchanged candidate set returns the cached CSS without allocating.
+// unchanged candidate set returns the cached CSS without allocating. If an
+// addition fails, Build rolls it back and returns the last valid CSS alongside
+// the error (unlike [Compiler.Build], whose CSS must be discarded on error).
 func (builder *Builder) Build(candidates []string) (string, error) {
 	return builder.build(candidates, false)
 }

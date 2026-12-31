@@ -19,6 +19,11 @@ var (
 
 // Stylesheet is an imported stylesheet. Base is used for its relative imports.
 type Stylesheet struct{ Path, Base, Content string }
+
+// StylesheetLoader resolves @import and @reference specifiers for the
+// LoadStylesheet field on [Config]. A custom loader replaces built-in
+// resolution as well, including "tailwindcss"; delegate to [Filesystem] to
+// keep built-in stylesheets. A nil loader resolves built-ins only.
 type StylesheetLoader func(id, base string) (Stylesheet, error)
 
 func loadBuiltinStylesheet(id string) (Stylesheet, bool) {

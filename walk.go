@@ -8,13 +8,14 @@ import (
 // WalkKind controls traversal after a visitor returns. Its zero value continues.
 type WalkKind uint8
 
+// WalkKind values select how [Walk] continues after an Enter or Exit callback.
 const (
-	WalkContinue WalkKind = iota
-	WalkSkip
-	WalkStop
-	WalkReplace
-	WalkReplaceSkip
-	WalkReplaceStop
+	WalkContinue    WalkKind = iota // Continue to children (or next sibling in Exit).
+	WalkSkip                        // Skip children and still call Exit; invalid in Exit.
+	WalkStop                        // End traversal immediately.
+	WalkReplace                     // Replace node (empty removes); revisited only from Enter.
+	WalkReplaceSkip                 // Replace node without visiting replacements.
+	WalkReplaceStop                 // Replace node and end traversal immediately.
 )
 
 // WalkAction replaces the current node when Kind is one of the replacement
@@ -25,6 +26,9 @@ type WalkAction struct {
 	Nodes []*Node
 }
 
+// WalkHooks holds optional Enter and Exit callbacks for [Walk]. Nil callbacks
+// continue traversal. The [VisitContext] passed to callbacks is reused across
+// visits.
 type WalkHooks struct {
 	Enter func(*Node, *VisitContext) WalkAction
 	Exit  func(*Node, *VisitContext) WalkAction

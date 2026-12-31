@@ -6,12 +6,16 @@ import (
 	"strings"
 )
 
+// Polyfills is a bitmask passed to DisablePolyfills on [Config] to turn off
+// Tailwind 4 browser compatibility fallbacks. Zero enables both fallbacks.
 type Polyfills uint8
 
+// Polyfill flags disable Tailwind 4 compatibility fallbacks when set in
+// DisablePolyfills on [Config].
 const (
-	PolyfillAtProperty Polyfills = 1 << iota
-	PolyfillColorMix
-	PolyfillAll = PolyfillAtProperty | PolyfillColorMix
+	PolyfillAtProperty Polyfills                               = 1 << iota // Omit the @property fallback block.
+	PolyfillColorMix                                                       // Omit color-mix() opacity fallbacks.
+	PolyfillAll        = PolyfillAtProperty | PolyfillColorMix             // Omit all polyfills.
 )
 
 func (b *buildContext) render(nodes []*Node) string {

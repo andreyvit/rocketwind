@@ -20,8 +20,9 @@ type CanonicalizeOptions struct {
 	LogicalToPhysical bool
 }
 
-// Canonicalizer reuses compiled signatures across class lists. Like Builder, it
-// belongs to one caller; independent instances may share a Compiler concurrently.
+// Canonicalizer reuses compiled signatures across class lists. Construct one
+// with [Compiler.NewCanonicalizer]; a zero value panics. Like [Builder], it
+// belongs to one caller; independent instances may share a [Compiler] concurrently.
 type Canonicalizer struct {
 	compiler, signatureCompiler *Compiler
 	options                     CanonicalizeOptions
@@ -89,12 +90,19 @@ func (c *Compiler) NewCanonicalizer(options CanonicalizeOptions) *Canonicalizer 
 	return k
 }
 
-// Canonicalize returns equivalent, normalized class names in input order.
-// Unknown classes are preserved. Use NewCanonicalizer to amortize indexing.
+// Canonicalize returns equivalent, normalized class names in input order,
+// except that Collapse in [CanonicalizeOptions] can regroup and reorder
+// combined utilities. Unknown classes are preserved. Use
+// [Compiler.NewCanonicalizer] to amortize indexing across repeated calls.
 func (c *Compiler) Canonicalize(classes []string, options CanonicalizeOptions) []string {
 	return c.NewCanonicalizer(options).Canonicalize(classes)
 }
 
+// Canonicalize normalizes and deduplicates class names using this instance's
+// cached index, preserving unknown names and returning an independent slice.
+// When Collapse is enabled in [CanonicalizeOptions], combined utilities may be
+// regrouped and reordered. Construct a [Canonicalizer] with
+// [Compiler.NewCanonicalizer]; a zero value panics.
 func (k *Canonicalizer) Canonicalize(classes []string) []string {
 	if k.lastInput != nil && k.lastGeneration == k.propertyGeneration && slices.Equal(classes, k.lastInput) {
 		return slices.Clone(k.lastOutput)

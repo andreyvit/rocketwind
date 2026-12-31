@@ -13,6 +13,8 @@ type Source struct {
 	Negated       bool
 }
 
+// Sources returns the compiler's configured explicit [Source] rules, including
+// negations. Inline candidates and the automatic [SourceRoot] are excluded.
 func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
 
 // SourceRoot controls automatic file discovery. Disabled corresponds to
@@ -34,16 +36,18 @@ func (c *Compiler) Root() *SourceRoot {
 // Features identifies Tailwind directives used by a compiled stylesheet.
 type Features uint32
 
+// Feature flags identify directives and CSS functions present in a stylesheet.
 const (
-	FeatureApply Features = 1 << iota
-	FeatureImport
-	FeaturePlugin
-	FeatureThemeFunction
-	FeatureUtilities
-	FeatureVariants
-	FeatureTheme
+	FeatureApply         Features = 1 << iota // @apply directive.
+	FeatureImport                             // @import or @reference directive.
+	FeaturePlugin                             // @plugin or @config directive (Tailwind 4 only).
+	FeatureThemeFunction                      // theme(), --theme(), --spacing(), or --alpha() function.
+	FeatureUtilities                          // @tailwind utilities directive (or any @tailwind layer in [Tailwind3]).
+	FeatureVariants                           // @variant directive (not @custom-variant).
+	FeatureTheme                              // @theme directive.
 )
 
+// Features returns the [Features] bitmask detected in the compiled stylesheet.
 func (c *Compiler) Features() Features { return c.features }
 
 func directiveFeatures(nodes []*Node) Features {

@@ -8,6 +8,8 @@ import (
 // ClassSet contains unescaped HTML class names.
 type ClassSet map[string]struct{}
 
+// Contains reports whether [DefinedClasses] recorded this exact unescaped class
+// name. It safely returns false on a nil set.
 func (s ClassSet) Contains(class string) bool { _, found := s[class]; return found }
 
 // DefinedClasses collects class selectors from already compiled stylesheets.

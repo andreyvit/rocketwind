@@ -14,10 +14,12 @@ import (
 // Extension selects a template preprocessor; omit its leading dot.
 type Content struct{ Path, Text, Extension string }
 
-// Scanner follows Tailwind's source and ignore rules. It retains candidates
-// across scans, including candidates removed from a file, for incremental
-// builds. Construct a new scanner for a clean build. A Scanner is not safe for
-// concurrent use. Missing and unreadable files are skipped, as in Tailwind.
+// Scanner follows Tailwind's source and ignore rules. Construct one with
+// [NewScanner] or [Compiler.NewScanner]; do not use a zero value directly.
+// It retains candidates across scans, including candidates removed from a file,
+// for incremental builds. Construct a new scanner for a clean build. A Scanner
+// is not safe for concurrent use. Missing and unreadable files are skipped, as
+// in Tailwind.
 type Scanner struct {
 	compatibility           Compatibility
 	sources                 []scannedSource
@@ -33,11 +35,17 @@ type Scanner struct {
 
 // ScannerOptions controls filesystem discovery. Base is the working directory
 // used to bound ancestor ignore rules; an empty Base uses the process directory.
+// Compatibility selects Tailwind 4 or [Tailwind3] class extraction rules.
 type ScannerOptions struct {
 	Base          string
 	Compatibility Compatibility
 }
 
+// NewScanner creates a standalone [Scanner] from explicit [Source] rules.
+// Use [Compiler.NewScanner] to include stylesheet @source directives and the
+// automatic source root. Only the first optional [ScannerOptions] is used;
+// nil sources do not enable automatic disk discovery. Do not use a zero-value
+// [Scanner] directly.
 func NewScanner(sources []Source, options ...ScannerOptions) *Scanner {
 	base := ""
 	compatibility := Tailwind4
@@ -200,8 +208,14 @@ func (s *Scanner) Positions(content Content) []Extracted {
 }
 
 // Files returns sorted paths to discovered source files, even before [Scanner.Scan].
-func (s *Scanner) Files() []string        { s.discover(false); return slices.Sorted(maps.Keys(s.files)) }
+func (s *Scanner) Files() []string { s.discover(false); return slices.Sorted(maps.Keys(s.files)) }
+
+// ScannedFiles returns a sorted copy of changed file paths selected for the
+// latest disk scan. Unchanged files from prior scans are omitted.
 func (s *Scanner) ScannedFiles() []string { return slices.Clone(s.scanned) }
+
+// Sources returns normalized positive source globs configured on the scanner.
+// Use [Scanner.Globs] for filesystem watch globs.
 func (s *Scanner) Sources() []Glob {
 	var result []Glob
 	for _, source := range s.sources {

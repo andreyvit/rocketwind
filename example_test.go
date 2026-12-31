@@ -62,3 +62,77 @@ func ExampleFilesystem_Scan() {
 	fmt.Println(names)
 	// Output: [flex gap-2]
 }
+
+func ExampleOptimize() {
+	css, err := rocketwind.Optimize(`.card{display:flex;&:hover{opacity:.8}}`, rocketwind.OptimizeOptions{})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(css)
+	// Output:
+	// .card {
+	//   display: flex;
+	// }
+	//
+	// .card:hover {
+	//   opacity: .8;
+	// }
+}
+
+func ExampleCompiler_Prepare() {
+	c := rocketwind.New(rocketwind.Config{})
+	card, err := c.Prepare("flex gap-{gap}", rocketwind.TemplateOptions{
+		TypeOf: func(name string) (rocketwind.ValueType, error) {
+			return rocketwind.TypeLength, nil
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	resolve := func(gap string) rocketwind.ResolveFunc {
+		return func(p rocketwind.Parameter) (rocketwind.Value, error) {
+			return rocketwind.Value{CSS: gap}, nil
+		}
+	}
+	css, err := c.Render([]rocketwind.Rule{
+		{Selector: ".card-sm", Template: card, Resolve: resolve("0.5rem")},
+		{Selector: ".card-lg", Template: card, Resolve: resolve("1rem")},
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(css)
+	// Output:
+	// .card-sm {
+	//   display: flex;
+	//   gap: 0.5rem;
+	// }
+	// .card-lg {
+	//   display: flex;
+	//   gap: 1rem;
+	// }
+}
+
+func ExampleNewWithPlugins() {
+	pill := func(api *rocketwind.PluginAPI) error {
+		nodes, err := rocketwind.ParseCSS(`.pill { display: inline-flex; border-radius: 9999px; }`, "")
+		if err != nil {
+			return err
+		}
+		return api.AddUtilities(nodes)
+	}
+	c, err := rocketwind.NewWithPlugins(rocketwind.Config{}, pill)
+	if err != nil {
+		panic(err)
+	}
+	css, err := c.Build([]string{"pill"})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(css)
+	// Output:
+	// .pill {
+	//   display: inline-flex;
+	//   border-radius: 9999px;
+	// }
+}

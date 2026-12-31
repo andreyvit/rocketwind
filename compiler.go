@@ -19,38 +19,65 @@ type utilityDefinition struct {
 	Static                                 map[string][]*Node
 }
 
+// Config controls [New], [Compile], and [NewWithPlugins].
+//
+// [New] returns no error and defers invalid Theme errors to [Compiler.Build],
+// [Compiler.BuildWithSourceMap], [Builder.Build], [Builder.BuildWithSourceMap],
+// [Compiler.Prepare], [Compiler.Render], and [Compiler.KnownCandidates].
+// [Compile] and [NewWithPlugins] return them immediately.
 type Config struct {
 	// Compatibility selects older generated CSS. The default follows Tailwind 4.
-	Compatibility    Compatibility
+	Compatibility Compatibility
+	// DisablePolyfills is a bitmask of Tailwind 4 compatibility fallbacks to omit.
+	// Zero enables both fallbacks.
 	DisablePolyfills Polyfills
 	// From identifies the input stylesheet in diagnostics and source maps.
-	// Leave empty to avoid retaining source text when maps are not needed.
-	From           string
-	Base           string
+	// Leave empty to skip source location tracking when maps are not needed.
+	From string
+	// Base is the directory used to resolve relative imports, configs, and plugins.
+	Base string
+	// LoadStylesheet resolves @import and @reference stylesheets. A nil loader
+	// resolves only built-in Tailwind stylesheets.
 	LoadStylesheet StylesheetLoader
-	LoadModule     ModuleLoader
-	Important      bool
+	// LoadModule resolves @config and @plugin modules. A nil loader resolves only
+	// built-in standard plugins.
+	LoadModule ModuleLoader
+	// Important marks generated utility declarations !important.
+	Important bool
 	// Theme contains CSS theme variables, for example --color-brand: #663399.
 	// Values are checked for balanced CSS syntax and declaration boundaries.
-	// With New, Build, Prepare, Render and KnownCandidates report validation errors.
+	// With [New], [Compiler.Build], [Compiler.BuildWithSourceMap], [Builder.Build],
+	// [Builder.BuildWithSourceMap], [Compiler.Prepare], [Compiler.Render], and
+	// [Compiler.KnownCandidates] report validation errors.
 	Theme map[string]string
-	// NoDefaultTheme starts with an empty theme, like @tailwind utilities alone.
+	// NoDefaultTheme suppresses Tailwind 4's built-in default theme in [New] and
+	// [NewWithPlugins], like @tailwind utilities alone.
 	NoDefaultTheme bool
 	// InlineTheme emits resolved values rather than theme variable references.
 	InlineTheme bool
-	Prefix      string
+	// Prefix adds a class prefix (a Tailwind 4 prefix such as "tw" for tw:flex,
+	// or a literal Tailwind 3 prefix such as "tw-").
+	Prefix string
 	// InternalVariablePrefix isolates Tailwind's reserved --tw-* properties
 	// without changing class names or application-owned variables. For example,
 	// "widget" turns --tw-shadow into --widget-tw-shadow. Use a CSS identifier.
 	InternalVariablePrefix string
-	Variants               []Variant
-	Plugins                map[string]Plugin
-	Aliases                map[string]Alias
+	// Variants registers custom functional Go variants. Callbacks run during
+	// [Compiler.Build] and must be safe for concurrent use when a [Compiler] is shared.
+	Variants []Variant
+	// Plugins registers named Go plugins for @plugin directives in [Compile].
+	// [New] and [NewWithPlugins] ignore it; pass plugins to [NewWithPlugins] as
+	// arguments.
+	Plugins map[string]Plugin
+	// Aliases maps legacy utility prefixes to current utilities and optional value types.
+	Aliases map[string]Alias
 	// ExistingClasses suppresses helper rules supplied by another stylesheet.
 	ExistingClasses ClassSet
 }
 
-// Compiler generates CSS from class names and a theme. It is safe for concurrent use.
+// Compiler generates CSS from class names and a theme. It is safe for concurrent
+// use across goroutines, provided any custom [Utility] or [Variant] callbacks
+// registered on it are also safe for concurrent use.
 type Compiler struct {
 	configErr             error
 	v3ConfigSources       []legacyConfigSource
@@ -101,9 +128,9 @@ type Compiler struct {
 	customErrors          map[string]error
 }
 
-// New prepares a compiler without an input stylesheet. It ignores [Config.Plugins].
-// Use [NewWithPlugins] to register plugins directly or [Compile] to load them
-// through @plugin directives.
+// New prepares a compiler without an input stylesheet. It ignores the Plugins
+// field on [Config]; use [NewWithPlugins] to register plugins directly or
+// [Compile] to load them through @plugin directives.
 func New(config Config) *Compiler {
 	c := newCompiler(config)
 	if c.configErr == nil && len(config.Theme) != 0 {

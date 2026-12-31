@@ -12,6 +12,7 @@ import (
 // Filesystem loads stylesheets, JSON configuration and registered Go modules.
 // Root rebases imported asset URLs to the entry stylesheet's directory. Leave
 // it empty to preserve URLs. OnDependency receives files used during compilation.
+// The zero value Filesystem{} loads from the operating system disk.
 type Filesystem struct {
 	// FS optionally supplies files, for example an embed.FS. Paths are relative
 	// to its root. A nil FS uses the operating system filesystem.
@@ -22,6 +23,11 @@ type Filesystem struct {
 	OnDependency  func(string)
 }
 
+// LoadStylesheet resolves a stylesheet or import relative to base from FS, or
+// from the operating system disk when FS is nil (unlike [Filesystem.Scan],
+// which requires a non-nil FS). Built-in Tailwind stylesheets resolve first.
+// When Root is set, relative asset URLs are rebased to Root. Loader and read
+// errors propagate to the caller.
 func (fs Filesystem) LoadStylesheet(id, base string) (Stylesheet, error) {
 	if sheet, ok := loadBuiltinStylesheet(id); ok {
 		return sheet, nil
@@ -52,6 +58,10 @@ func (fs Filesystem) LoadStylesheet(id, base string) (Stylesheet, error) {
 	return sheet, err
 }
 
+// LoadModule resolves a "config" or "plugin" module relative to base from FS,
+// or from the operating system disk when FS is nil. Registered Modules take
+// precedence over built-in standard plugins and .json configuration files.
+// Loader, read, and JSON errors propagate to the caller.
 func (fs Filesystem) LoadModule(id, base, kind string) (Module, error) {
 	if module, ok := fs.Modules[id]; ok {
 		return module, nil
